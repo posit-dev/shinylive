@@ -51,3 +51,33 @@
   color: var(--colors-white);
   fill: var(--colors-white);
 }
+
+.HeaderBar .shiny-version-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  margin-right: 0.8rem;
+  font-size: 0.9rem;
+}
+
+.HeaderBar .shiny-version-select {
+  font-size: 0.9rem;
+  padding: 0.1rem 0.3rem;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background-color: rgba(255, 255, 255, 0.15);
+  color: var(--colors-white);
+}
+
+.HeaderBar .shiny-version-select option {
+  color: #000;
+}
+
+.HeaderBar .latest-badge {
+  font-size: 0.7rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 8px;
+  background-color: rgba(255, 255, 255, 0.85);
+  color: #007bc2;
+  text-transform: uppercase;
+}
