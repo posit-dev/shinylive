@@ -311,10 +311,11 @@ $(PACKAGE_DIR)/$(LIBSASS_WHEEL): $(PYBIN)
 	rm -f $(PACKAGE_DIR)/libsass*.whl
 	curl --fail -L https://pkg.garrickadenbuie.com/libsass-python/$(LIBSASS_WHEEL) -o $(PACKAGE_DIR)/$(LIBSASS_WHEEL)
 
-# The lock file reads the local wheels from $(PACKAGE_DIR), and expects exactly one
-# wheel per package there. Building them first clears out older copies.
-LOCAL_WHEELS = $(PACKAGE_DIR)/$(HTMLTOOLS_WHEEL) $(PACKAGE_DIR)/$(SHINY_WHEEL) \
-	$(PACKAGE_DIR)/$(SHINYWIDGETS_WHEEL) $(PACKAGE_DIR)/$(FAICONS_WHEEL) \
+# The "local" packages in shinylive_requirements.json. Lock generation reads
+# their metadata from these wheels, and expects exactly one wheel per package in
+# $(PACKAGE_DIR). Building them first clears out older copies.
+LOCAL_WHEELS = $(PACKAGE_DIR)/$(SHINYWIDGETS_WHEEL) \
+	$(PACKAGE_DIR)/$(FAICONS_WHEEL) \
 	$(PACKAGE_DIR)/$(LIBSASS_WHEEL)
 
 ## Update the shinylive_lock.json file, based on shinylive_requirements.json
