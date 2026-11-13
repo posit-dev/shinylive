@@ -365,8 +365,9 @@ test-unit: node_modules
 
 ## Run the tests for the Python build scripts in scripts/; needs no build
 test-scripts: $(PYBIN)
-	$(PYBIN)/pip install -r requirements-dev.txt -r requirements-test.txt
-	$(PYBIN)/pytest scripts/test_pyodide_packages.py
+	$(PYBIN)/pip install -r requirements-dev.txt "pytest>=8.0" "pytest-timeout>=2.3"
+	# Drop pytest.ini's addopts: they are for the browser tests (xdist, Playwright).
+	$(PYBIN)/pytest -o addopts="" scripts/test_pyodide_packages.py
 
 ## Run the TypeScript unit tests and report coverage
 test-unit-coverage: node_modules

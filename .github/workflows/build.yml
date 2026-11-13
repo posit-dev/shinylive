@@ -104,6 +104,11 @@ jobs:
       - name: Upgrade pip
         run: python -m pip install --upgrade pip
 
+      # Needs no build, so it fails fast before the long `make all`.
+      - name: Run build script tests
+        run: |
+          make test-scripts
+
       - name: Check out submodules
         run: |
           make submodules
@@ -113,10 +118,6 @@ jobs:
           GOOGLE_TAG_MANAGER_ID: "GTM-KHBDBW7"
         run: |
           make all
-
-      - name: Run build script tests
-        run: |
-          make test-scripts
 
       # The editor, apps loaded from the URL, and a static export, all against
       # the build produced above. They run here rather than in test-apps.yml
