@@ -92,17 +92,34 @@ def _lock_listing(*file_names: str) -> pyodide_packages.PyodidePackagesFile:
     return cast(pyodide_packages.PyodidePackagesFile, {"packages": packages})
 
 
-def test_unlisted_wheels_are_removed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(pyodide_packages, "pyodide_dir", tmp_path)
+def test_unlisted_wheels_are_removed(tmp_path: Path) -> None:
     for name in ["kept-1.0.whl", "old-1.0.whl", "old-1.0.whl.metadata", "lib.zip"]:
         (tmp_path / name).touch()
+    (tmp_path / "pyodide-lock.json").write_text(
+        json.dumps(_lock_listing("kept-1.0.whl"))
+    )
 
-    pyodide_packages._remove_unlisted_wheels(_lock_listing("kept-1.0.whl"))
+    pyodide_packages.prune_unlisted_wheels(tmp_path)
 
     # Only wheels are pruned; lib.zip is left alone even though it is unlisted.
-    assert sorted(f.name for f in tmp_path.iterdir()) == ["kept-1.0.whl", "lib.zip"]
+    assert sorted(f.name for f in tmp_path.iterdir()) == [
+        "kept-1.0.whl",
+        "lib.zip",
+        "pyodide-lock.json",
+    ]
+
+
+def test_build_dir_is_never_pruned(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Pyodide's replaced wheels must stay in build/, in case the replacement is
+    # later dropped.
+    monkeypatch.setattr(pyodide_packages, "pyodide_dir", tmp_path)
+    (tmp_path / "old-1.0.whl").touch()
+
+    with pytest.raises(SystemExit, match="not the original"):
+        pyodide_packages.prune_unlisted_wheels(tmp_path)
+    assert (tmp_path / "old-1.0.whl").exists()
 
 
 def test_missing_listed_file_fails(
@@ -115,7 +132,7 @@ def test_missing_listed_file_fails(
     pyodide_packages._check_listed_files_exist(
         _lock_listing("here-1.0.whl", "numpy-tests.zip")
     )
-    with pytest.raises(Exception, match="gone-1.0.whl"):
+    with pytest.raises(SystemExit, match="gone-1.0.whl"):
         pyodide_packages._check_listed_files_exist(
             _lock_listing("here-1.0.whl", "gone-1.0.whl")
         )
