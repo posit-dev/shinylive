@@ -11,7 +11,7 @@ import pytest
 from playwright.sync_api import Page
 from playwright.sync_api import expect
 
-from shinylive_app import APP_FRAME, BASE_URL, wait_for_app_rendered
+from shinylive_app import APP_FRAME, site_url, wait_for_app_rendered
 
 pytestmark = pytest.mark.site
 
@@ -58,7 +58,7 @@ def expect_app_to_render(page: Page) -> None:
 
 @pytest.mark.parametrize("view", ["editor", "examples"])
 def test_an_editor_view_runs_an_app_from_the_url(page: Page, view: str) -> None:
-    page.goto(f"{BASE_URL}/py/{view}/#{APP_URL_HASH}")
+    page.goto(f"{site_url()}/py/{view}/#{APP_URL_HASH}")
 
     if view == "examples":
         # The two views' editor and app panes are identical, so without this the
@@ -70,7 +70,7 @@ def test_an_editor_view_runs_an_app_from_the_url(page: Page, view: str) -> None:
 
 
 def test_the_app_view_runs_an_app_from_the_url(page: Page) -> None:
-    page.goto(f"{BASE_URL}/py/app/#{APP_URL_HASH}")
+    page.goto(f"{site_url()}/py/app/#{APP_URL_HASH}")
 
     expect_app_to_render(page)
 
@@ -79,19 +79,19 @@ def test_the_app_view_runs_an_app_from_the_url(page: Page) -> None:
 def test_h0_does_not_hide_the_header_bar_in_an_editor_view(
     page: Page, view: str
 ) -> None:
-    page.goto(f"{BASE_URL}/py/{view}/#h=0&{APP_URL_HASH}")
+    page.goto(f"{site_url()}/py/{view}/#h=0&{APP_URL_HASH}")
 
     expect(page.locator(HEADER_BAR)).to_be_visible()
 
 
 def test_the_app_view_shows_the_header_bar_by_default(page: Page) -> None:
-    page.goto(f"{BASE_URL}/py/app/#{APP_URL_HASH}")
+    page.goto(f"{site_url()}/py/app/#{APP_URL_HASH}")
 
     expect(page.locator(HEADER_BAR)).to_be_visible()
 
 
 def test_h0_hides_the_header_bar_in_the_app_view(page: Page) -> None:
-    page.goto(f"{BASE_URL}/py/app/#h=0&{APP_URL_HASH}")
+    page.goto(f"{site_url()}/py/app/#h=0&{APP_URL_HASH}")
 
     expect_app_to_render(page)
     expect(page.locator(HEADER_BAR)).not_to_be_visible()

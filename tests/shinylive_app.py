@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 import re
-import socket
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -47,18 +46,16 @@ def is_benign_console_error(message: ConsoleMessage) -> bool:
 SHINYLIVE_DIR = Path(__file__).resolve().parent.parent / "_shinylive"
 
 
-def _free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
+# Set by the `static_server` fixture once its server holds a port. Each xdist
+# worker starts its own server, on a port the OS picks.
+static_server_url: str | None = None
 
 
-# A port the OS says is free. Each xdist worker imports this module on its own, so
-# each gets its own port and its own server. If another program takes the port
-# before the `static_server` fixture binds it, the fixture fails rather than
-# testing against that program.
-STATIC_PORT = _free_port()
-BASE_URL = f"http://127.0.0.1:{STATIC_PORT}"
+def site_url() -> str:
+    """The URL of this worker's server for `_shinylive/`."""
+    if static_server_url is None:
+        raise RuntimeError("The `static_server` fixture has not started a server yet.")
+    return static_server_url
 
 # The iframe shinylive renders the app into.
 APP_FRAME = ".app-frame"
@@ -180,7 +177,7 @@ def open_example(page: Page, engine: str, title: str) -> Page:
     makes a cold boot cheap enough -- a couple of seconds for Pyodide, a few for
     webR -- that isolation is the better trade.
     """
-    url = f"{BASE_URL}/{engine}/examples/#{sanitize_title_for_url(title)}"
+    url = f"{site_url()}/{engine}/examples/#{sanitize_title_for_url(title)}"
     page.goto(url, wait_until="domcontentloaded")
 
     wait_for_prompt(page, engine)

@@ -12,7 +12,7 @@ from typing import cast
 import pytest
 from loader_apps import MISSING_PKG, _files, app_url, sabotage
 from playwright.sync_api import ConsoleMessage, Page, expect
-from shinylive_app import BASE_URL
+from shinylive_app import site_url
 
 pytestmark = [pytest.mark.site, pytest.mark.loader]
 
@@ -308,7 +308,7 @@ def embed_page(page: Page, engine: str, mode: str) -> Iterator[str]:
     ultimately the deploy. `sabotage()` already fulfils/rewrites responses
     this way for the engine-level modes; this is the same technique for the
     page itself, with zero filesystem footprint. The origin and directory
-    depth (`{BASE_URL}/<engine>/...`) are unchanged from a real page there, so
+    depth (`{site_url()}/<engine>/...`) are unchanged from a real page there, so
     the block's relative `shinylive/...` asset paths, and the service worker
     scope load-shinylive-sw.js derives from the page's own directory, still
     resolve against the real files `static_server` serves -- only this one URL
@@ -336,7 +336,7 @@ def embed_page(page: Page, engine: str, mode: str) -> Iterator[str]:
   </body>
 </html>
 """
-    url = f"{BASE_URL}/{engine}/_embed_test.html"
+    url = f"{site_url()}/{engine}/_embed_test.html"
     page.route(url, lambda route: route.fulfill(content_type="text/html", body=html))
     yield url
 

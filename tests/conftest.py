@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import select
 import subprocess
 import sys
 import threading
@@ -10,13 +11,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import shinylive_app
 from export_app import export_app
 from playwright.sync_api import ConsoleMessage, Page, expect
 from shinylive_app import (
     ANALYTICS_URL,
     APP_FRAME,
     SHINYLIVE_DIR,
-    STATIC_PORT,
     is_benign_console_error,
     suspect_terminal_lines,
     terminal_text,
@@ -202,18 +203,21 @@ def static_server() -> Iterator[None]:
         [
             sys.executable,
             str(Path(__file__).parent / "static_server.py"),
-            str(STATIC_PORT),
+            "0",
             str(SHINYLIVE_DIR),
         ],
         stdout=subprocess.PIPE,
+        text=True,
     )
     try:
-        # The server prints a line once it holds the port. It exits without one
-        # if it could not bind: another program took the port after
-        # `STATIC_PORT` was picked. Its traceback is on stderr.
+        # The server binds a port the OS picks, then prints it. Each xdist worker
+        # runs this fixture, so each gets its own server and port.
         assert process.stdout is not None
-        if not process.stdout.readline():
-            raise RuntimeError(f"static server could not serve on port {STATIC_PORT}")
+        ready, _, _ = select.select([process.stdout], [], [], 60)
+        port = process.stdout.readline().strip() if ready else ""
+        if not port:
+            raise RuntimeError("static server did not start; see its stderr")
+        shinylive_app.static_server_url = f"http://127.0.0.1:{port}"
         yield
     finally:
         process.terminate()

@@ -10,12 +10,12 @@ things that make a run fail (or pass) for reasons unrelated to the change under 
 
 ## Each worker serves on its own free port
 
-`STATIC_PORT` (in `tests/shinylive_app.py`) is a port the OS reports as free when the module is
-imported. Each xdist worker imports it separately, so each worker starts its own
-`tests/static_server.py` on its own port, and other checkouts running tests at the same time do
-not collide. The server prints `ready` once it holds the port; the `static_server` fixture in
-`tests/conftest.py` waits for that line. If another program takes the port first, the server
-exits with "Address already in use" on stderr and the fixture fails. Rerun the tests.
+The `static_server` fixture in `tests/conftest.py` starts `tests/static_server.py` with port 0, so
+the OS picks a free port, and the server prints that port once it is bound. Each xdist worker
+runs the fixture, so each worker has its own server and port, and other checkouts running tests
+at the same time do not collide. The fixture stores the URL in `shinylive_app.static_server_url`;
+tests and helpers read it through `site_url()`, which raises if no server has started yet. Do not
+read the URL at import time, as a module constant would.
 
 There is no fixed port, so a server left running by hand is never reused.
 
