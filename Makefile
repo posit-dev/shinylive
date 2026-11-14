@@ -277,9 +277,12 @@ serve-r:
 	node_modules/.bin/tsx scripts/build.ts --serve --r
 
 # Build the _shinylive directory for deployment of both R and Python sites
-# Each copy drops the packages its pyodide-lock.json does not list; build/ keeps them.
+# Each copy drops the packages that none of its Pyodide locks list; build/ keeps them.
 _shinylive: $(PYBIN)
 	$(PYBIN)/pip install -r requirements-dev.txt
+	# Start from empty directories, so no file from an earlier build (such as
+	# a per-minor R image that has since been removed from the build) stays.
+	rm -rf $(SHINYLIVE_DIR)/py $(SHINYLIVE_DIR)/r
 	$(MAKE) buildjs-prod
 	cp -Lr $(SITE_DIR)/. $(SHINYLIVE_DIR)/py
 	. $(PYBIN)/activate && scripts/pyodide_packages.py prune_unlisted_packages $(SHINYLIVE_DIR)/py/shinylive/pyodide
