@@ -237,10 +237,8 @@ def export_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def export_server(export_root: Path) -> Iterator[str]:
     """Serve the session's exports, and return the base URL they are served at.
 
-    In-process and on a port the OS picks, where `static_server` is a subprocess
-    on a fixed one: `_shinylive/` is the same directory in every run and worth
-    reusing a server for, but an export root is made fresh per session, so a
-    server left over from another run would quietly serve the wrong files.
+    In-process and on a port the OS picks. The export root is made fresh per
+    session, so the server must not outlive it.
     """
     server = make_static_server(0, str(export_root))
     threading.Thread(target=server.serve_forever, daemon=True).start()
