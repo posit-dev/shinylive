@@ -34,6 +34,8 @@ bottom:
    `export_template/`.
 10. `_shinylive` — the only step that runs `scripts/build.ts`: `buildjs-prod`, then
     `cp -Lr site/. _shinylive/py`; then `buildjs-prod-r`, then `cp -Lr site/. _shinylive/r`.
+    After each copy, `prune_unlisted_wheels` drops the wheels that copy's `pyodide-lock.json`
+    does not list.
 
 Versions live at the top of the `Makefile`: `PYODIDE_VERSION`, `R_SHINY_VERSION`, and
 `LIBSASS_WHEEL`. The webR version is the npm dependency.
@@ -114,17 +116,19 @@ after one second if no page has connected.
   `site/shinylive-sw.js` are tracked symlinks into `build/`.
 - `_shinylive/` — the deploy folder. Only `_redirects` and `favicon.ico` are tracked; `py/` and `r/`
   are full copies of `site/` with symlinks resolved (`cp -L`), so each holds its own Pyodide and
-  webR. `build/scripts/` and `build/export_template/` are not in it.
+  webR, minus the wheels `pyodide-lock.json` does not list. `build/scripts/` and `build/export_template/` are not in it.
 - `export_template/` — the HTML that the Python and R `shinylive export` commands fill in
   (`{{REL_PATH}}`, `{{APP_ENGINE}}`, `{{#title}}`, `include_in_head`, ...). `edit/index.html`
   redirects to `../index.html?_shinylive-mode=editor-terminal-viewer`.
 
 ## `make dist`
 
-`dist` depends on `buildjs` (a non-minified, Python-default build), not on `all`. It symlinks
-`shinylive-$(SHINYLIVE_VERSION)` to `build/`, runs `tar -chzvf` (`-h` follows the link) into
-`dist/shinylive-<version>.tar.gz`, and removes the link. So the tarball is `build/` as it stands,
-and needs a prior `make all` for Pyodide, webR, and the wheels. `build.yml` runs it only on a
+`dist` depends on `buildjs` (a non-minified, Python-default build), not on `all`. It copies
+`build/` to `shinylive-$(SHINYLIVE_VERSION)/` (`cp -LR`), runs `prune_unlisted_wheels` on the
+copy's `shinylive/pyodide/`, tars the copy into `dist/shinylive-<version>.tar.gz`, and removes the
+copy. The copy is git-ignored, in case a failed run leaves it behind. So the tarball is `build/`
+minus the wheels its `pyodide-lock.json` does not list (see `pythonPackageVersions.md`), and needs
+a prior `make all` for Pyodide, webR, and the wheels. `build.yml` runs it only on a
 release, after checking that the tag matches `package.json`'s version.
 
 ## Editor type checking
