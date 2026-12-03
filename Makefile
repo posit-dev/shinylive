@@ -124,6 +124,7 @@ all: node_modules \
 # A copy of build/, so that dropping the wheels pyodide-lock.json does not list
 # leaves build/ whole.
 dist: buildjs $(PYBIN)
+	$(PYBIN)/pip install -r requirements-dev.txt
 	mkdir -p $(DIST_DIR)
 	rm -rf shinylive-$(SHINYLIVE_VERSION)
 	cp -LR $(BUILD_DIR) shinylive-$(SHINYLIVE_VERSION)
@@ -256,6 +257,7 @@ serve-r:
 # Build the _shinylive directory for deployment of both R and Python sites
 # Each copy drops the wheels its pyodide-lock.json does not list; build/ keeps them.
 _shinylive: $(PYBIN)
+	$(PYBIN)/pip install -r requirements-dev.txt
 	$(MAKE) buildjs-prod
 	cp -Lr $(SITE_DIR)/. $(SHINYLIVE_DIR)/py
 	. $(PYBIN)/activate && scripts/pyodide_packages.py prune_unlisted_wheels $(SHINYLIVE_DIR)/py/shinylive/pyodide
