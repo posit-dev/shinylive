@@ -9,7 +9,7 @@ installed".
 Run as a script to serve a directory on a port, as `static_server` in
 conftest.py does:
 
-    python tests/static_server.py 8100 _shinylive
+    python tests/static_server.py 0 _shinylive
 
 Port 0 lets the OS pick one. The script prints the port once it is bound.
 """
