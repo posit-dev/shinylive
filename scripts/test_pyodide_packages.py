@@ -61,3 +61,24 @@ def test_unreadable_lock_keeps_the_saved_copy(lock_files: tuple[Path, Path]) -> 
     with pytest.raises(json.JSONDecodeError):
         pyodide_packages.orig_pyodide_lock()
     assert set(json.loads(orig.read_text())["packages"]) == {"numpy"}
+
+
+def test_depends_use_canonical_names() -> None:
+    # Pyodide waits on a dependency only when its name matches a lock key, and the
+    # keys are canonical names.
+    pkg: pyodide_packages.LockfilePackageInfo = {
+        "name": "siuba",
+        "version": "1.0",
+        "filename": "siuba-1.0-py3-none-any.whl",
+        "sha256": None,
+        "url": None,
+        "depends": [
+            {"name": "SQLAlchemy", "specs": []},
+            {"name": "jupyterlab_widgets", "specs": []},
+        ],
+        "imports": ["siuba"],
+    }
+
+    info = pyodide_packages._lockfile_to_pyodide_package_info(pkg)  # pyright: ignore[reportPrivateUsage]
+
+    assert info["depends"] == ["sqlalchemy", "jupyterlab-widgets"]
