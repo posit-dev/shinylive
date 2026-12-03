@@ -130,7 +130,7 @@ release, after checking that the tag matches `package.json`'s version.
 ## Editor type checking
 
 - `scripts/create_typeshed.py` deletes `typings/<pkg>` and runs `pyright --createstub` for
-  htmltools, shiny, shinywidgets, and shinyswatch, for Python `3.12` (hard-coded
+  htmltools, shiny, shinywidgets, and shinyswatch, for Python `3.14` (hard-coded
   `PYODIDE_PYTHON_VERSION`). It stubs whatever versions are installed in `venv/`, not the bundled
   wheels. It bundles those stubs, `typeshed/stdlib` (the `typeshed` git submodule, minus a skip
   list), and a `pyrightconfig.json` into `build/shinylive/pyright/typeshed.en.json`.
