@@ -93,7 +93,13 @@ def _lock_listing(*file_names: str) -> pyodide_packages.PyodidePackagesFile:
 
 
 def test_unlisted_wheels_are_removed(tmp_path: Path) -> None:
-    for name in ["kept-1.0.whl", "old-1.0.whl", "old-1.0.whl.metadata", "lib.zip"]:
+    for name in [
+        "kept-1.0.whl",
+        "kept-1.0.whl.metadata",
+        "old-1.0.whl",
+        "old-1.0.whl.metadata",
+        "lib.zip",
+    ]:
         (tmp_path / name).touch()
     (tmp_path / "pyodide-lock.json").write_text(
         json.dumps(_lock_listing("kept-1.0.whl"))
@@ -104,6 +110,7 @@ def test_unlisted_wheels_are_removed(tmp_path: Path) -> None:
     # Only wheels are pruned; lib.zip is left alone even though it is unlisted.
     assert sorted(f.name for f in tmp_path.iterdir()) == [
         "kept-1.0.whl",
+        "kept-1.0.whl.metadata",
         "lib.zip",
         "pyodide-lock.json",
     ]
