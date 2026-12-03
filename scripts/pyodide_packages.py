@@ -676,7 +676,9 @@ def _lockfile_to_pyodide_package_info(pkg: LockfilePackageInfo) -> PyodidePackag
         "install_dir": "site",
         # If the sha256 is None, put a "" here.
         "sha256": pkg["sha256"] or "",
-        "depends": [x["name"] for x in pkg["depends"]],
+        # Pyodide waits on a dependency only when its name matches a lock key exactly,
+        # and the keys are canonical names.
+        "depends": [canonicalize_name(x["name"]) for x in pkg["depends"]],
         "imports": pkg["imports"],
     }
 
