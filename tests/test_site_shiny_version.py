@@ -187,9 +187,10 @@ def test_an_export_of_an_app_pinned_to_a_release_version_runs_the_bundled_one(
 
 # The oldest release's Pyodide folder loads stock packages from the jsDelivr
 # CDN, except wheels with a .libs/ folder, which stay local.
-OLDEST_RELEASE_PY = VERSIONS["python_releases"][
+OLDEST_RELEASE = VERSIONS["python_releases"][
     min(VERSIONS["python_releases"], key=lambda m: tuple(map(int, m.split("."))))
-]["shiny"]
+]
+OLDEST_RELEASE_PY = OLDEST_RELEASE["shiny"]
 
 PACKAGE_APP_PY = """from shiny import App, render, ui
 {code}
@@ -207,20 +208,31 @@ app = App(app_ui, server)
 """
 
 
+CDN_PREFIX = f"https://cdn.jsdelivr.net/pyodide/v{OLDEST_RELEASE['pyodide']}/full/"
+LOCAL_PART = f"/pyodide-{OLDEST_RELEASE['pyodide']}/"
+
+
 @needs_two_python_versions
 @pytest.mark.parametrize(
-    "code, expected",
+    "code, expected, wheel, on_cdn",
     [
         # numpy comes from the CDN.
-        ("import numpy as np\nresult = int(np.arange(5).sum())", "10"),
+        ("import numpy as np\nresult = int(np.arange(5).sum())", "10", "numpy-", True),
         # shapely is kept local: Pyodide 0.27 finds its .libs/ by file name.
-        ("from shapely.geometry import box\nresult = box(0, 0, 2, 3).area", "6.0"),
+        (
+            "from shapely.geometry import box\nresult = box(0, 0, 2, 3).area",
+            "6.0",
+            "shapely-",
+            False,
+        ),
     ],
     ids=["numpy", "shapely"],
 )
 def test_the_oldest_release_loads_stock_packages(
-    page: Page, code: str, expected: str
+    page: Page, code: str, expected: str, wheel: str, on_cdn: bool
 ) -> None:
+    urls: list[str] = []
+    page.on("request", lambda request: urls.append(request.url))
     files = {
         "app.py": PACKAGE_APP_PY.format(code=code),
         "requirements.txt": f"shiny=={OLDEST_RELEASE_PY}\n",
@@ -228,6 +240,14 @@ def test_the_oldest_release_loads_stock_packages(
     page.goto(app_url_for_files("py", files))
     wait_for_app_rendered(page)
     expect(page.frame_locator(APP_FRAME).locator("#value")).to_have_text(expected)
+
+    wheels = [u for u in urls if u.rsplit("/", 1)[-1].startswith(wheel)]
+    assert wheels, f"no request for a {wheel}* wheel"
+    for url in wheels:
+        if on_cdn:
+            assert url.startswith(CDN_PREFIX), url
+        else:
+            assert LOCAL_PART in url and not url.startswith(CDN_PREFIX), url
 
 
 PICKER = 'select[aria-label="Shiny version"]'
