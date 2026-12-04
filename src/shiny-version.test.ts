@@ -317,3 +317,47 @@ describe("resolveShinyVersion() range operators", () => {
     expect(resolve("shiny~=1.8.0.0.0")).toBe("1.8");
   });
 });
+
+describe("a dev build listed under the minor it leads up to", () => {
+  // main's build bundles a py-shiny dev build; the older minors come from
+  // earlier releases.
+  const available: AvailableVersions = {
+    "1.10": "1.9.1.dev30",
+    "1.9": "1.9.0",
+    "1.8": "1.8.0",
+  };
+  const resolve = (requirements: string) =>
+    resolveShinyVersion(
+      [{ name: "requirements.txt", content: requirements }],
+      "python",
+      available,
+    ).exact;
+
+  test("compares by its numeric part", () => {
+    expect(compareVersions("1.9.1.dev30", "1.9.1")).toBe(0);
+    expect(compareVersions("1.9.1.dev30", "1.9.0")).toBeGreaterThan(0);
+  });
+
+  test("is filed under the next minor", () => {
+    expect(minorOf("1.9.1.dev30")).toBe("1.10");
+    expect(minorOf("1.9.1")).toBe("1.9");
+  });
+
+  test("is the default", () => {
+    expect(resolve("")).toBe("1.9.1.dev30");
+  });
+
+  test.each([
+    ["shiny==1.10.*", "1.9.1.dev30"],
+    // The pin the picker writes for the dev build.
+    ["shiny==1.9.1.dev30", "1.9.1.dev30"],
+    ["shiny>=1.10", "1.9.1.dev30"],
+    ["shiny<2", "1.9.1.dev30"],
+    ["shiny==1.9.*", "1.9.0"],
+    ["shiny==1.9.0", "1.9.0"],
+    ["shiny<1.10", "1.9.0"],
+    ["shiny>=1.8,<1.10", "1.9.0"],
+  ])("%s runs %s", (line, exact) => {
+    expect(resolve(line)).toBe(exact);
+  });
+});
