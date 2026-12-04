@@ -43,7 +43,8 @@ bottom:
     `python_releases` entry into `build/shinylive/pyodide-<pyodide>/`, with one
     `pyodide-lock-shiny-<minor>.json` per release (downloads `shinylive-<version>.tar.gz` into
     `downloads/` the first time). See `pythonPackageVersions.md`.
-12. `check_shiny_bundle` — `scripts/check_shiny_bundle.py` checks the locks and files (and, with
+12. `check_shiny_bundle` — `scripts/check_shiny_bundle.py` (run as
+    `python3 -m scripts.check_shiny_bundle`, since it imports from `scripts/`) checks the locks and files (and, with
     `R_SHINY_IMAGE_BASE_URL` set, the per-minor images) against `shiny_versions.json`, and fails
     the build on any mismatch.
 13. `create_typeshed_json` and `copy_pyright` — the editor's type checker (below).

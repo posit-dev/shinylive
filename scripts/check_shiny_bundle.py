@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Check that the built bundle agrees with shiny_versions.json.
 
 Python: the bundled shiny is in pyodide/pyodide-lock.json, and each shiny in

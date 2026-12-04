@@ -187,9 +187,15 @@ def test_an_export_of_an_app_pinned_to_a_release_version_runs_the_bundled_one(
 
 # The oldest release's Pyodide folder loads stock packages from the jsDelivr
 # CDN, except wheels with a .libs/ folder, which stay local.
-OLDEST_RELEASE = VERSIONS["python_releases"][
-    min(VERSIONS["python_releases"], key=lambda m: tuple(map(int, m.split("."))))
-]
+RELEASES = VERSIONS.get("python_releases") or {}
+needs_a_python_release = pytest.mark.skipif(
+    not RELEASES, reason="shiny_versions.json lists no earlier Python release"
+)
+OLDEST_RELEASE = (
+    RELEASES[min(RELEASES, key=lambda m: tuple(map(int, m.split("."))))]
+    if RELEASES
+    else {"shiny": "", "pyodide": ""}
+)
 OLDEST_RELEASE_PY = OLDEST_RELEASE["shiny"]
 
 PACKAGE_APP_PY = """from shiny import App, render, ui
@@ -212,7 +218,7 @@ CDN_PREFIX = f"https://cdn.jsdelivr.net/pyodide/v{OLDEST_RELEASE['pyodide']}/ful
 LOCAL_PART = f"/pyodide-{OLDEST_RELEASE['pyodide']}/"
 
 
-@needs_two_python_versions
+@needs_a_python_release
 @pytest.mark.parametrize(
     "code, expected, wheel, on_cdn",
     [
