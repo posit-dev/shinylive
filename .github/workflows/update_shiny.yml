@@ -1,10 +1,11 @@
 name: Update shiny versions
 
 # Moves the bundled shiny forward: recomputes the R window in
-# shiny_versions.json from CRAN, pulls the py-shiny submodule to py-shiny's
-# main branch (the bundled py-shiny is the newest dev build; older Python
-# versions come from earlier shinylive releases, see python_releases), rebuilds
-# the lock, and opens a pull request when anything changed.
+# shiny_versions.json from CRAN and opens a pull request when anything changed.
+# Only a manual run (workflow_dispatch) also pulls the py-shiny submodule to
+# py-shiny's main branch and rebuilds the lock; the weekly run leaves py-shiny
+# alone. The bundled py-shiny is the newest dev build; older Python versions
+# come from earlier shinylive releases, see python_releases.
 #
 # Pull requests opened with the default github.token do not trigger
 # pull_request workflows. The repository secret UPDATE_SHINY_TOKEN (a
@@ -51,7 +52,9 @@ jobs:
       - name: Check out submodules
         run: make submodules
 
+      # Only on demand: the weekly run keeps the py-shiny that main has.
       - name: Pull latest py-shiny
+        if: github.event_name == 'workflow_dispatch'
         run: make submodules-pull-shiny
 
       # `make all` refreshes shiny in the lock and the Python entries of
@@ -89,13 +92,20 @@ jobs:
               echo "::warning::$BRANCH has commits this workflow did not make, so this run leaves pull request #$OPEN_PR alone. Merge or close it to resume the updates."
               exit 0
             fi
+            # A weekly run rebuilds the branch from main without pulling
+            # py-shiny, so it would drop the pull of an earlier manual run.
+            if [ "${{ github.event_name }}" != "workflow_dispatch" ] && \
+              gh api "repos/${{ github.repository }}/compare/main...$BRANCH" --jq '.files[].filename' | grep -qx packages/py-shiny; then
+              echo "::warning::Pull request #$OPEN_PR pulls py-shiny, which a weekly run does not, so this run leaves it alone. Merge or close it to resume the weekly updates."
+              exit 0
+            fi
           fi
-          if git diff --quiet -- shiny_versions.json; then
-            TITLE="build: pull the latest py-shiny"
-            BODY="Pulls packages/py-shiny to py-shiny's main branch and refreshes shinylive_lock.json. The listed shiny versions are unchanged."
+          if git diff --quiet -- packages/py-shiny; then
+            TITLE="build: move the bundled R shiny versions forward"
+            BODY="Updates the R versions in shiny_versions.json: the newest patch of the last five shiny minors on CRAN."
           else
-            TITLE="build: move the bundled shiny versions forward"
-            BODY="Pulls packages/py-shiny to py-shiny's main branch, and updates shiny_versions.json: the bundled py-shiny, and the newest patch of the last five shiny minors on CRAN."
+            TITLE="build: pull the latest py-shiny"
+            BODY="Pulls packages/py-shiny to py-shiny's main branch, and refreshes shinylive_lock.json and the bundled py-shiny in shiny_versions.json. Any newer R versions on CRAN are included too."
           fi
           git checkout -B "$BRANCH"
           git add shiny_versions.json shinylive_lock.json packages/py-shiny
