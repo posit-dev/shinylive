@@ -1,78 +1,83 @@
 ---
 title: Python Package Versions in Shinylive
-description: Where the Python package versions that examples run against come from (shiny_versions.json, shinylive_requirements.json, shinylive_lock.json with one package set per shiny minor, the packages/ submodules, the per-version pyodide-lock-shiny-<minor>.json files), how scripts/pyodide_packages.py resolves them with uv, how scripts/check_shiny_bundle.py and update_shiny.yml keep them in step, and why py-shiny main's docs are not a safe guide when updating example apps.
+description: Where the Python package versions come from. The bundled shiny (py-shiny main from the packages/ submodule) uses shinylive_requirements.json, shinylive_lock.json, and pyodide-lock.json, built by scripts/pyodide_packages.py; older shiny versions reuse the Pyodide of earlier shinylive releases (python_releases in shiny_versions.json, copied by scripts/fetch_shiny_releases.py into pyodide-<version>/ for the site only). Also covers scripts/check_shiny_bundle.py, update_shiny.yml, how to add a release, and why py-shiny main's docs are not a safe guide when updating example apps.
 ---
 
 # Python Package Versions in Shinylive
 
-The build bundles one Python package set per shiny minor version listed in `shiny_versions.json`
-(see `shinyVersions.md` for how an app picks one). Each set is the base Pyodide packages plus the
-packages for that minor in `shinylive_lock.json`. The lockfile is generated from
-`shinylive_requirements.json` and `shiny_versions.json` with `make update_packages_lock`.
+Python apps run against the wheels listed in `shinylive_lock.json`, on top of the base Pyodide
+packages. The lockfile is generated from `shinylive_requirements.json` with
+`make update_packages_lock`.
 
-shiny and htmltools come from PyPI. shinywidgets and faicons are built from the git submodules in
-`packages/` (`make packages`), and libsass is a downloaded wheel. Apps with no pin run the newest
-bundled release, never py-shiny `main`.
+htmltools, shiny, shinywidgets, and faicons are built from the git submodules in `packages/`
+(`make packages`), and their versions are read from each submodule's source by the `Makefile`. So
+the Shiny that examples see is the submodule's commit, not the latest PyPI release. The
+`packages/py-shiny` submodule follows py-shiny `main`, so the bundled shiny is often a dev build
+(for example `1.9.1.dev30`).
 
-## The files
+That is the one shiny this build bundles, on the Pyodide in the `Makefile`. Each shiny version runs
+on exactly one Pyodide, so older shiny versions are not built here: the site reuses the Pyodide
+and packages of the shinylive release that shipped them (see "Older shiny versions" below). How an
+app picks a version is in `shinyVersions.md`.
 
-- `shiny_versions.json` (tracked) — the bundled shiny minors and their exact versions, newest
-  first. See `shinyVersions.md`.
+## The three files
+
 - `shinylive_requirements.json` (hand-edited) — the top-level packages to add to Pyodide. Each
   entry has `name`, `source` (`"local"` or `"pypi"`), and `version` (`"latest"` or an exact
-  version; ranges are not supported). shiny's entry has version `"bundled"`: every resolution
-  replaces it with `shiny==<exact>` for one minor. Extra keys such as `comment` are ignored.
-- `shinylive_lock.json` (generated, tracked) — `{"format": 2, "locks": {minor: {name: entry}}}`.
-  Each entry has `version`, `filename`, `sha256`, `url`, `depends`, and `imports`. Local packages
-  have `sha256: null` and `url: null`, because local wheel builds are not byte-for-byte
-  reproducible. A lockfile in any other shape fails with a message to run
-  `make update_packages_lock`.
-- `build/shinylive/pyodide/pyodide-lock-shiny-<minor>.json` (generated, not tracked) — one Pyodide
-  package index per bundled minor. `pyodide-lock.json` next to them is a copy of the newest one.
-  Pyodide reads the one the runtime chooses (`lockFileURL`).
+  version; ranges are not supported). Extra keys such as `comment` are ignored.
+- `shinylive_lock.json` (generated, tracked) — every added package and its dependencies, with
+  `version`, `filename`, `sha256`, `url`, `depends`, and `imports`. Local packages have
+  `sha256: null` and `url: null`, because local wheel builds are not byte-for-byte reproducible.
+- `build/shinylive/pyodide/pyodide-lock.json` (generated, not tracked) — Pyodide's own package
+  index, which Pyodide reads at runtime. It is rebuilt from a saved copy of the original plus
+  every package in `shinylive_lock.json`.
 
 ## `scripts/pyodide_packages.py`
 
 One subcommand per Makefile target. All run inside `venv/` with `requirements-dev.txt`
-(`pkginfo`, `requirements-parser`, `packaging`, `uv`) installed.
+(`pkginfo`, `requirements-parser`, `packaging`) installed.
 
-- `generate_lockfile` (`make update_packages_lock`) — for each minor in `shiny_versions.json`,
-  `resolve_with_uv` runs `python -m uv pip compile` for the Pyodide target
-  (`UV_PYTHON_PLATFORM`, `PYODIDE_PYTHON_VERSION`, binary wheels only) with `--find-links` on `packages/` and `build/shinylive/pyodide/`. Its inputs:
-  - requirements from `uv_requirements`: every requirement except `LOCAL_NOT_RESOLVED`, with shiny
-    pinned to that minor's exact version;
-  - constraints from `uv_constraints`: every stock Pyodide Python package at its stock version,
-    every local wheel in `packages/` at its version, then `SHARED_CONSTRAINTS` and that minor's
-    `VERSION_CONSTRAINTS` entry;
-  - overrides from `uv_overrides`: the stock packages named in `STOCK_OVERRIDES`, at their stock
-    version, for dependencies that declare a floor above the version Pyodide ships.
-
-  `_lock_entries_for` then turns the pins into lock entries, skipping packages Pyodide already
-  ships. Local packages are read from their wheel in `packages/` with `pkginfo` (exactly one wheel
-  per name must exist; the Makefile's `LOCAL_WHEELS` prerequisite builds or downloads them). Other packages come from `https://pypi.org/pypi/<name>/<version>/json`; if
-  PyPI's metadata names another version (the pinned release has no `py3-none-any` wheel), the run
-  fails. `LOCAL_NOT_RESOLVED` packages (libsass, whose platform tag uv may reject) are added to
-  every lock straight from their wheel. The whole file is replaced. The comments next to each
-  constant say why each constraint or override exists; remove a `VERSION_CONSTRAINTS` entry when
-  its minor leaves `shiny_versions.json`.
-- `update_lockfile_local` (`make update_packages_lock_local`, part of `make all`) — refreshes the
-  `local` entries in every minor's lock from the wheels in `packages/`. It resolves nothing, so a
-  change to `shiny_versions.json` or to a local wheel's dependencies needs
-  `make update_packages_lock`.
-- `retrieve_packages` (`make retrieve_packages`) — copies or downloads every wheel any lock names
-  into `build/shinylive/pyodide/`, once per file name. A file already on disk is kept if its
-  SHA256 matches. Downloads are checked against the lockfile SHA256.
+- `generate_lockfile` (`make update_packages_lock`) — reads every requirement. Local packages get
+  their info from the one wheel in `packages/` whose name starts with `<name>-` (exactly one must
+  exist), read with `pkginfo`. Both lock targets depend on those wheels in the Makefile
+  (`LOCAL_WHEELS`), and each wheel's rule removes older copies before building. PyPI packages come from `https://pypi.org/pypi/<name>[/<version>]/json`;
+  `_find_pypi_meta_with_wheel` takes the first `py3-none-any.whl`, and if the chosen release has
+  none, walks back to the newest release that does. `_recurse_dependencies_lockfile` then adds
+  each dependency that is not already in the lockfile or in the original Pyodide lock, always at
+  the latest pure-Python version. Lockfile keys and both checks use the PEP 503 name
+  (`packaging.utils.canonicalize_name`), because Pyodide looks packages up by it and parents
+  spell dependencies either way (`jupyterlab_widgets`). Version constraints in dependencies
+  are ignored. The whole file is replaced.
+- `update_lockfile_local` (`make update_packages_lock_local`, part of `make all`) — refreshes only
+  the `local` entries from the wheels in `packages/`, merges them into the existing lockfile, and
+  fetches any dependency that is now missing. PyPI entries keep their pinned versions, and
+  dependencies that are no longer needed are not removed.
+- `retrieve_packages` (`make retrieve_packages`) — for each lockfile entry, copies local wheels
+  from `packages/` and downloads PyPI wheels into `build/shinylive/pyodide/`. A file already on
+  disk is kept if its SHA256 matches. Downloads are checked against the lockfile SHA256.
 - `update_pyodide_lock_json` (`make update_pyodide_lock_json`; the Python function is
-  `update_pyodide_pyodide_lock_json`) — deletes every `pyodide-lock-shiny-*.json`, then writes one
-  per lock in `shinylive_lock.json`: a copy of the original Pyodide lock (`orig_pyodide_lock()`),
-  each lock entry added with `install_dir: "site"` (local wheel SHA256s computed from
-  `packages/`), `EXTRA_DEPENDENCIES` appended (jinja2 for pandas, exceptiongroup for anyio,
-  setuptools for palmerpenguins), and `OMIT_DEPENDENCIES` dropped (shiny from shinychat, to break
-  a cycle). It then drops every `depends` name that is not in that lock (uv leaves out dependencies
-  whose environment marker excludes Pyodide), normalizes the rest, and copies the newest minor's
-  file to `pyodide-lock.json`. Files are written without indentation. When the lock's minors
-  differ from those in `shiny_versions.json`, this step and `update_lockfile_local` stop before
-  writing a lock and name `make update_packages_lock` as the fix.
+  `update_pyodide_pyodide_lock_json`) — loads the original Pyodide lock via
+  `orig_pyodide_lock()`, adds each lockfile package with `install_dir: "site"`, and computes the
+  SHA256 of local wheels from `packages/`. It then appends `EXTRA_DEPENDENCIES` (jinja2 for pandas,
+  setuptools for palmerpenguins, anyio for Pyodide's starlette) and drops `OMIT_DEPENDENCIES` (shiny
+  from shinychat, to break a cycle). The result is written without indentation. Before writing, it
+  fails if the new lock lists a file that is not on disk (except the `*-tests.zip` archives the
+  Makefile never unpacks; keep that skip in sync with the Makefile's `tar --exclude`). The Make
+  target depends on `retrieve_packages`, so lockfile wheels are there first.
+- `prune_unlisted_packages <dir>` (run by `make _shinylive` and `make dist`) — deletes every
+  `.whl` and `.zip` in a *copy* of the Pyodide directory (and a wheel's `.whl.metadata`) that the
+  copy's `pyodide-lock.json` does not list: older versions from earlier lock files, Pyodide's
+  copies of packages the lockfile replaces, and shared libraries Pyodide's tarball carries but its
+  lock no longer names (an older `libopenblas`, `libopenssl`, test libraries). Pyodide only fetches
+  a shared library when a loaded package lists it in `depends`, by the lock's `file_name`, so
+  nothing can load these. Files Pyodide lists, such as `numpy_tests`, stay, and so does
+  `python_stdlib.zip`, which Pyodide loads by name. It refuses to run on `build/shinylive/pyodide/`,
+  which keeps every file, so dropping a replacement from
+  `shinylive_requirements.json` brings Pyodide's own wheel back without a clean build. `make dist`
+  copies `build/` to prune it, rather than tarring `build/` through a symlink. It only looks at
+  `pyodide/`; the `pyodide-<version>/` folders of earlier releases are already trimmed by
+  `fetch_shiny_releases.py`. `make test-scripts` (pytest over `scripts/`) tests this pruning and
+  `orig_pyodide_lock()`.
 
 `orig_pyodide_lock()` keeps `pyodide-lock.orig.json` next to `pyodide-lock.json`, so the script
 can be run again without stacking additions. It copies the current file over it when the copy
@@ -81,76 +86,122 @@ is missing or when the current file has no `shiny` entry, which means Pyodide wa
 never ships shiny. A current file that cannot be read raises an error rather than replacing
 the saved copy.
 
-Dependency filtering (`_filter_requires`, used for each entry's `depends`): any requirement with a
-`;` marker is dropped, except `platform_system == "Emscripten"` (kept for mizani's tzdata). Names
-in `AVOID_DEPEND_PACKAGES` (`contextvars`, `websockets`, `ipykernel`, `widgetsnbextension`,
-`typing`, `python`) are never listed as dependencies; the check uses the PEP 503 name. Lock keys
-and `depends` use the PEP 503 name (`packaging.utils.canonicalize_name`), because Pyodide looks
-packages up by it and parents spell dependencies either way (`jupyterlab_widgets`). The `imports`
-value for PyPI packages is guessed from the name PyPI reports, not the PEP 503 key, so dots
-survive (`python-` and `-py` stripped, `-` to `_`).
+Dependency filtering (`_filter_requires`): any requirement with a `;` marker is dropped, except
+`platform_system == "Emscripten"` (kept for mizani's tzdata). Names in `AVOID_DEPEND_PACKAGES`
+(`contextvars`, `websockets`, `ipykernel`, `widgetsnbextension`, `typing`, `python`) are never
+listed as dependencies; the check uses the PEP 503 name. The `imports` value for PyPI packages
+is guessed from the name PyPI reports, not the PEP 503 key, so dots survive (`python-` and `-py`
+stripped, `-` to `_`).
 
 A lockfile package that Pyodide also ships replaces Pyodide's entry, even when the lockfile
 version is older. `update_pyodide_pyodide_lock_json` prints `<name> (replaces Pyodide's <version>)`
 for each one, so check the `make all` output after a Pyodide bump.
 
-## `scripts/check_shiny_bundle.py`
-
-`make check_shiny_bundle`, run by `make all` after the lock steps. Stdlib-only. For Python it
-checks that every listed minor has its `pyodide-lock-shiny-<minor>.json` with that exact shiny,
-that every dependency a lock names is in the lock, that every wheel a lock names is on disk (the
-`*test*.tar` files the Makefile does not extract are exempt), that no lock exists for an unlisted
-minor, and that `pyodide-lock.json` has the newest shiny. With `--r` (passed when
-`R_SHINY_IMAGE_BASE_URL` is set) it also checks the per-minor webR images. Its unit tests and those
-of the other build scripts run with `make test-scripts`.
-
-## How the submodule wheels get their version
+## How submodule wheels get their version
 
 The `Makefile` helper `_get_version` greps `^__version__ = ` in `__version.py`, `__init__.py`, or
-`_version.py` of shinywidgets and faicons, and builds file names like
-`shinywidgets-$(SHINYWIDGETS_VERSION)-py3-none-any.whl`. `pip wheel --no-deps` builds them into
-`packages/`. Because the rules are keyed on that file name:
+`_version.py` of each package and builds file names like
+`shiny-$(SHINY_VERSION)-py3-none-any.whl`. `pip wheel --no-deps` builds them into `packages/`.
+Because the rules are keyed on that file name:
 
 - An uninitialized submodule gives an empty version and a broken file name.
 - New submodule code with the same `__version__` does not rebuild the wheel in `make all`; use
   `make packages`.
 - The lockfile records whatever version the wheel's metadata reports.
 
-The `packages/py-shiny` submodule is not built into the bundle. `make test-deps` installs it so the
-Playwright controllers match the bundled markup, and `update_shiny.yml` checks it out at the tag of
-the newest bundled release. `packages/py-htmltools` is a submodule that no build step uses.
-`make submodules` fetches full history and tags for py-shiny and py-shinywidgets.
+`make submodules` also fetches full history and tags for py-shiny and py-shinywidgets, so
+version tooling that reads git tags can work in those checkouts.
 
 ## libsass
 
 libsass has compiled code, so it is not a PyPI pure-Python wheel. It is built for Pyodide in
 gadenbuie/libsass-python, and the Makefile downloads `$(LIBSASS_WHEEL)` (currently
-`libsass-0.23.0-cp312-abi3-pyodide_2024_0_wasm32.whl`) from `pkg.garrickadenbuie.com` into
-`packages/`. In `shinylive_requirements.json` it is a `local` package in `LOCAL_NOT_RESOLVED`, so
-every lock gets it directly. The file name encodes the Python version and Pyodide ABI; when a
+`libsass-0.23.0-cp314-abi3-pyemscripten_2026_0_wasm32.whl`) from `pkg.garrickadenbuie.com` into
+`packages/`. In `shinylive_requirements.json` it is a `local` package, so it is handled like the
+submodule wheels from there on. The file name encodes the Python version and Pyodide ABI; when a
 Pyodide bump changes either, a new wheel must be built in that repo (its `pyodide.yml` workflow)
 and `LIBSASS_WHEEL` updated. `make clean-packages` deletes it too; `make all` downloads it again.
 
-`PYODIDE_PYTHON_VERSION` and `UV_PYTHON_PLATFORM` in `pyodide_packages.py` describe the Pyodide
-target for uv, and must change with a Pyodide bump as well.
+## Older shiny versions: earlier shinylive releases
+
+`shiny_versions.json` has a hand-edited `python_releases` map: minor -> `{release, shiny, pyodide}`,
+for example `"1.9": {"release": "v0.10.16", "shiny": "1.9.0", "pyodide": "0.27.7"}`. Today 1.5
+to 1.9 come from releases v0.10.7 to v0.10.16, all on Pyodide 0.27.7 (Python 3.12). The `python`
+map is these releases plus one entry for the bundled shiny (`shinyVersions.md`).
+
+`scripts/fetch_shiny_releases.py` (`make shiny_releases`, part of `make all` after
+`update_pyodide_lock_json`) builds them into the site:
+
+- It groups the releases by Pyodide version. Each group gets one folder,
+  `build/shinylive/pyodide-<pyodide>/`, and folders for a Pyodide no release uses any more are
+  deleted.
+- For each release it downloads
+  `https://github.com/posit-dev/shinylive/releases/download/<tag>/shinylive-<version>.tar.gz`
+  into `downloads/` (once; CI caches `downloads/shinylive-*.tar.gz`), and extracts only
+  `shinylive/pyodide/`.
+- It fails if the release's `pyodide-lock.json` has another Pyodide (`info.version`) or shiny than
+  the entry says.
+- It copies the runtime files, plus only the `.whl` and `.zip` files the release's lock lists (and
+  their `.metadata`), plus `python_stdlib.zip`. The release's lock is written as
+  `pyodide-lock-shiny-<minor>.json`; its own `pyodide-lock.json` and `pyodide-lock.orig.json` are
+  not copied.
+- Releases in one folder share files. When two releases ship one file name with different bytes
+  (a locally built wheel such as faicons), the later release's copy goes in a `<tag>/` subfolder,
+  and that release's lock `file_name` points there.
+- A `.shiny-releases.json` stamp in the folder records the releases it was built from; when the
+  list is unchanged the folder is not copied again.
+
+The Pyodide 0.27.7 folder is about 700 MB. It ends up in both `_shinylive/py` and `_shinylive/r`,
+but `make dist` removes `pyodide-[0-9]*` from its copy, so the assets release (and so
+`shinylive export` and Quarto) carries only the bundled shiny.
+
+At runtime, `initPyodide` loads a release's minor from that folder, with the folder's own
+`pyodide.mjs` as the loader (`pythonEngine.md`).
+
+Adding a release: once a shinylive release carries a py-shiny that main has moved past, add its
+entry to `python_releases` (minor, tag, exact shiny, Pyodide version from its lock). Then
+`make all` copies it in and lists it in `python`. `update_shiny_versions.py` refuses to run when
+the bundled shiny's key is also a release's key, so the entry for a minor must be added only after
+the bundled dev build has moved on to the next minor.
+
+## `scripts/check_shiny_bundle.py`
+
+`make check_shiny_bundle`, run by `make all` after `shiny_releases`. Stdlib-only. For Python it
+checks:
+
+- that `shiny_versions.json`'s `python` map has exactly one entry that is not in `python_releases`
+  (the bundled shiny);
+- that `pyodide/pyodide-lock.json` has that exact shiny, and that each release's
+  `pyodide-<pyodide>/pyodide-lock-shiny-<minor>.json` has its shiny;
+- in each of those locks, that every `depends` name is in the lock (compared after PEP 503
+  normalizing, since Pyodide's own lock spells some names with `_` or `.`), and that every file
+  is on disk, except Pyodide's test archives (`*test*.tar`, `*-tests.zip`).
+
+With `--r` (passed when `R_SHINY_IMAGE_BASE_URL` is set) it also checks the per-minor webR images.
 
 ## `.github/workflows/update_shiny.yml`
 
-Runs weekly and on demand. It recomputes `shiny_versions.json`, checks out `packages/py-shiny` at
-the newest bundled Python release tag, runs `make update_packages_lock` and `make all`, and opens
-or updates a pull request from the `update-shiny-versions` branch when any of those three changed.
-Details are in `ciAndRelease.md`.
+Runs weekly and on demand. It runs `make submodules`, then `make submodules-pull-shiny` (moves
+`packages/py-shiny` to the tip of py-shiny `main`), then `make all`. On a fresh runner there are no
+wheels, so the new Shiny wheel is built, `update_packages_lock_local` rewrites the shiny entry and
+adds any new dependencies, and `shiny_versions_python` lists the new shiny in `shiny_versions.json`.
+It then runs `scripts/update_shiny_versions.py` for the R window. It does not run
+`make update_packages_lock`, so PyPI pins stay as they are. When `shiny_versions.json`,
+`shinylive_lock.json`, or `packages/py-shiny` changed, it opens or updates a pull request from the
+`update-shiny-versions` branch. Details are in `ciAndRelease.md`.
 
 ## Updating example apps
 
-py-shiny's docs and `api-examples/` on `main` can describe APIs that no bundled release has yet.
-For example, `@render.download_button` appeared on `main` before it was released, and switching an
+py-shiny's docs and `api-examples/` on `main` can describe APIs the bundled wheel does not have
+yet, because the submodule is only moved forward by `update_shiny.yml`. For example,
+`@render.download_button` appeared on `main` before it was in the bundled wheel, and switching an
 example to it would have broken that example.
 
-Examples have no shiny pin, so they run the newest bundled version. Before replacing an API in an
-example, check that the replacement exists in that release (the first `python` entry in
-`shiny_versions.json`), and inspect the symbol in an environment with that version installed. An
-example that needs an older shiny can pin it in `requirements.txt`.
+Examples have no shiny pin, so they run the bundled shiny. Before replacing an API in an example,
+check that the replacement exists in the bundled version: look up the version in
+`shinylive_lock.json` (or the submodule's `__version__`), and inspect the symbol in an environment
+with that version installed. An example that pins an older shiny runs on that release's Pyodide
+(Python 3.12) on the site, but on the bundled shiny in an export.
 
-`make test-deps` installs Shiny from the `packages/py-shiny` submodule, which `update_shiny.yml`
-keeps at the newest bundled release, so the test controllers match the markup that version renders.
+`make test-deps` installs Shiny from the same submodule, so the test controllers match the markup
+the bundled Shiny renders.

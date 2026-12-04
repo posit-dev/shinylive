@@ -74,7 +74,7 @@ buildjs-r              Build JS resources with webR as the default engine
 buildjs-prod-r         Build JS resources for production with webR as the default engine
 serve-prod-r           Build JS resources for production and serve site with webR as the default engine
 serve-r                Build JS resources and serve site with webR as the default engine
-packages               Build shinywidgets and faicons wheels
+packages               Build htmltools, shiny, and shinywidgets wheels
 update_packages_lock   Update the shinylive_lock.json file, based on shinylive_requirements.json
 update_packages_lock_local Update the shinylive_lock.json file, but with local packages only
 retrieve_packages      Download packages in shinylive_lock.json from PyPI
@@ -86,8 +86,8 @@ clean                  Remove all build files
 distclean              Remove all build files, venv/, and downloads/
 check_shiny_bundle     Check the built locks, wheels and images against shiny_versions.json
 examples-check-index   Check that every example on disk is listed in examples/index.json
-update_shiny_versions  Recompute shiny_versions.json from the PyPI and CRAN release lists
-test-scripts           Run the stdlib unit tests for the build scripts
+update_shiny_versions  Recompute shiny_versions.json: R from CRAN, Python from the releases and the lock
+test-scripts           Run the tests for the Python build scripts in scripts/; needs no build
 type-check             Type-check everything, including the unit tests (swc does not check types)
 test-unit              Run the TypeScript unit tests (jest); needs no build and no Python
 test-unit-coverage     Run the TypeScript unit tests and report coverage
@@ -169,7 +169,7 @@ make submodules
 
 ## Adding new packages or updating package versions
 
-`shinylive_lock.json` lists, for each bundled shiny minor version, the packages added on top of the base Pyodide packages. It is generated from `shinylive_requirements.json` and `shiny_versions.json` by resolving each shiny version with `uv pip compile` against the Pyodide platform. The build writes one `pyodide-lock-shiny-<minor>.json` per version into `build/shinylive/pyodide/`; `pyodide-lock.json` is a copy of the newest one.
+The `shinylive_lock.json` file lists specific versions of packages which will be included in the Shinylive distribution (in addition to the base Pyodide packages). This file is generated from `shinylive_requirements.json`.
 
 If you add a package to `shinylive_requirements.json`, or want to update package versions, the lockfile must also be regenerated:
 
@@ -177,7 +177,10 @@ If you add a package to `shinylive_requirements.json`, or want to update package
 make update_packages_lock
 ```
 
-`shiny_versions.json` lists the bundled shiny versions for each language: the newest patch release of each of the last five minor versions. `make update_shiny_versions` recomputes it from PyPI and CRAN, and the "Update shiny versions" workflow does the same weekly and opens a pull request. The build, the runtime and the version picker all read this file.
+`shiny_versions.json` lists the shiny versions an app can pick, for each language. The build, the runtime and the version picker all read this file.
+
+- Python: each shiny version runs on exactly one Pyodide. The build bundles one py-shiny, built from the `packages/py-shiny` submodule (py-shiny's `main` branch), on the Pyodide set in the `Makefile`. A dev build is listed under the next minor version, since it is the next release in the making (`1.9.1.dev30` is listed as `1.10`). Older versions come from earlier shinylive releases, listed by hand in `python_releases` (minor version, release tag, shiny version, Pyodide version). `make shiny_releases` (part of `make all`) downloads each release's `shinylive-<version>.tar.gz` into `downloads/` and copies its Pyodide files into `build/shinylive/pyodide-<pyodide version>/`. These folders are for the site only: `make dist` leaves them out, so exports and Quarto have only the bundled shiny. When main moves past a released py-shiny, add that shinylive release to `python_releases`.
+- R: the newest patch release of each of the last five minor versions on CRAN. `make update_shiny_versions` recomputes them, and the "Update shiny versions" workflow does the same weekly (after pulling py-shiny's `main` and rebuilding) and opens a pull request.
 
 The R versions are available only in a bundle built with `R_SHINY_IMAGE_BASE_URL` set (see the `Makefile`): the build then downloads one webR library image per bundled R shiny minor version. With it empty (the default), the bundle has a single R library image, and every R app runs on it with no version picker.
 
@@ -187,13 +190,13 @@ This an overview of some of the important files and directories in this project.
 
 ```
 ├── shinylive_requirements.json # List of packages to add on top of standard Pyodide installation.
-├── shinylive_lock.json    # Lockfile generated from shinylive_requirements.json and shiny_versions.json.
-├── shiny_versions.json    # The bundled shiny versions for each language.
+├── shinylive_lock.json    # Lockfile generated from shinylive_requirements.json.
+├── shiny_versions.json    # The shiny versions an app can pick, for each language.
 ├── shiny_version_cases.json # Pin resolution cases for the resolver's jest tests.
 ├── build                  # Generated JS/CSS/wasm components for shinylive (not committed to repo)
 │   └── shinylive
-│       └── pyodide
-│           └── pyodide-lock-shiny-*.json # One lock per bundled shiny minor version.
+│       ├── pyodide        # Pyodide with the bundled shiny.
+│       └── pyodide-*      # Pyodide of earlier releases, with one pyodide-lock-shiny-<minor>.json per shiny minor (site only).
 ├── examples               # Shiny app examples used in Examples browser
 ├── packages               # Git submodules for htmltools, shiny, shinywidgets, and faicons.
 │   ├── py-faicons         #   Used for building wheel files for shinylive.
@@ -202,6 +205,7 @@ This an overview of some of the important files and directories in this project.
 │   └── py-shinywidgets    #   Used for building wheel files for shinylive.
 ├── export_template        # Files used for deployment via `shinylive deploy`
 ├── scripts
+│   ├── fetch_shiny_releases.py # Copies the Pyodide of each release in python_releases into build/.
 │   └── pyodide_packages.py # Script for downloading PyPI packages and inserting
 │                           #   package metadata into pyodide's package.json.
 │

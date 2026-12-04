@@ -1,6 +1,6 @@
 ---
 title: Browser Test Gotchas
-description: Traps when running or writing the pytest + Playwright tests in tests/ — each worker's own static-server port, stale service workers, per-engine differences in what errors are visible, URL-hash fallback, and what the shiny version tests need from the build (probe 404s on the console, R tests that skip without per-version images). Read before trusting a failure or adding a test. Conventions themselves are in tests/README.md.
+description: Traps when running or writing the pytest + Playwright tests in tests/ — each worker's own static-server port, stale service workers, per-engine differences in what errors are visible, URL-hash fallback, and what the shiny version tests need from the build (the same shiny_versions.json, the earlier-release Pyodide folders, probe 404s on the console, R tests that skip without per-version images). Read before trusting a failure or adding a test. Conventions themselves are in tests/README.md.
 ---
 
 # Browser Test Gotchas
@@ -51,7 +51,9 @@ that navigates by hash should assert that the intended example is the one select
 ## Shiny version tests depend on the build
 
 `tests/test_site_shiny_version.py` reads `shiny_versions.json` from the repo root, so the build
-under test must come from the same file, or the version assertions fail.
+under test must come from the same file, or the version assertions fail. The older Python versions
+also need the `pyodide-<version>/` folders that `make shiny_releases` (part of `make all`) copies
+from earlier shinylive releases.
 
 - A per-version lock or image that is missing is found by a HEAD request, which Chromium logs as a
   "Failed to load resource" console error. Tests that provoke one are marked `allow_page_errors`

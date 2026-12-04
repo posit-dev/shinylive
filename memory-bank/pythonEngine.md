@@ -1,6 +1,6 @@
 ---
 title: Python Engine (Pyodide)
-description: How Pyodide is started (including the per-shiny-version lock and engine restart), how the main thread talks to it (PyodideProxy, the web worker, ResultType), the Python helpers that start and stop Shiny apps (_shiny_app_registry, micropip installs), how output reaches the terminal, and the shared engine load-status pieces. Read before changing pyodide-proxy.ts, pyodide-worker.ts, usePyodide.tsx, or the loading screen.
+description: How Pyodide is started (including which Pyodide folder, lock, and loader a shiny version uses, and engine restart), how the main thread talks to it (PyodideProxy, the web worker, ResultType), the Python helpers that start and stop Shiny apps (_shiny_app_registry, micropip installs), how output reaches the terminal, and the shared engine load-status pieces. Read before changing pyodide-proxy.ts, pyodide-worker.ts, usePyodide.tsx, or the loading screen.
 ---
 
 # Python Engine (Pyodide)
@@ -14,12 +14,14 @@ How requests reach a running app (service worker, `fetchASGI`, WebSocket shim) i
 shiny minor the app resolved to. It keeps one module-level promise per page, so every component
 shares one Pyodide, and records the minor in `engineShinyMinors`. It runs:
 
-1. `initPyodide` (`src/hooks/usePyodide.tsx`) — checks the wasm, picks the lock file for the
-   minor, builds the proxy with `lockFileURL`, runs the setup Python (`load_python_pre`), reads
-   the installed shiny version with `importlib.metadata`, and returns a `PyodideProxyHandle` with
-   `ready: true` and `shinyVersion`. The lock is `pyodide-lock.json` for the newest bundled minor,
-   else `pyodide-lock-shiny-<minor>.json` if a HEAD request finds it (`assetExists`), else
-   `pyodide-lock.json`. See `shinyVersions.md`.
+1. `initPyodide` (`src/hooks/usePyodide.tsx`) — picks the Pyodide folder for the minor, checks
+   its wasm, builds the proxy with `indexURL`, `lockFileURL`, and `loaderURL`, runs the setup
+   Python (`load_python_pre`), reads the installed shiny version with `importlib.metadata`, and
+   returns a `PyodideProxyHandle` with `ready: true` and `shinyVersion`. The bundled shiny uses
+   `pyodide/` and its `pyodide-lock.json`, with no `loaderURL`. A minor from an earlier release
+   (`pythonRelease(minor)`) uses `pyodide-<pyodide>/`, its `pyodide-lock-shiny-<minor>.json`,
+   and `loaderURL = pyodide-<pyodide>/pyodide.mjs`, if a HEAD request finds that lock
+   (`assetExists`); otherwise it falls back to the bundled setup. See `shinyVersions.md`.
 2. `initShiny` — only when the app mode needs Shiny (not `editor-terminal`). It does not import
    Shiny; it only calls `ensureOpenChannelListener` and sets `shinyReady: true`. Shiny is imported
    later, by `_start_app`.
@@ -42,6 +44,18 @@ the app, calls `PyodideProxy.terminate()`, resets the load-status store, clears 
 terminates the worker; `NormalPyodideProxy.terminate` throws, so with `?webworker=0` `App.tsx`
 writes the files to `#code=` and reloads the page instead, on a page that starts from that hash.
 Other pages keep the engine and show the version notice. The full flow is in `shinyVersions.md`.
+
+## Loading another Pyodide version
+
+A Pyodide loader only starts the runtime of its own version, and `src/pyodide/pyodide.js` (bundled
+into the app and the worker) is the bundled version's loader. So `LoadPyodideConfig` has an
+optional `loaderURL`, and `loadPyodideFrom()` in `src/pyodide-proxy.ts` calls the bundled
+`loadPyodide` when it is unset, and otherwise dynamic-imports `loaderURL` and calls that module's
+`loadPyodide` with the rest of the config. `NormalPyodideProxy.init` and the worker's `init`
+message both use it. Since an engine restart makes a new worker, a restart can move between
+Pyodide versions (for example 0.27.7 with Python 3.12 and the bundled 314 with Python 3.14) without
+a page reload. The same setup Python in `usePyodide.tsx` runs on every one of these Pyodides, so
+it has to work on each of their Python versions.
 
 ## PyodideProxy: worker vs normal
 
@@ -164,7 +178,8 @@ traceback both in the terminal and in the Viewer error.
   `R.wasm`) and checks the HTTP status and the `\0asm` magic bytes, then cancels the body. This
   exists because `loadPyodide()` and webR's `init()` hang forever on a missing wasm. A valid but
   wrong wasm still hangs; there is no timeout. `assetExists` is a plain HEAD check, used for the
-  optional per-version lock and webR image files.
+  optional per-version lock (`pyodide-<version>/pyodide-lock-shiny-<minor>.json`) and webR image
+  files.
 - `src/hooks/useLoadStatus.ts` — `useSyncExternalStore` wrapper.
 - `src/Components/LoadingStatus.tsx` — spinner; stage text appears only after 3 s
   (`STATUS_DELAY_MS`). At `ready` it says "Loading packages and starting app…", since app
