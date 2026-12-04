@@ -94,16 +94,15 @@ def _toggle_wireframe():
 
 
 def fly_to(x: float, y: float, z: float) -> None:
-    marker = terrain.widget.objects[1]
-    marker.positions = np.array([[x, y, z]], dtype=np.float32)
-    marker.visible = True
+    # Picking the point moves the marker and updates the "Picked point" card
+    clicked.set({"position": [x, y, z]})
     terrain.widget.camera = [x + 6, y - 6, z + 5, x, y, z, 0, 0, 1]
 
 
 @reactive.effect
 @reactive.event(input.home)
 def _home():
-    terrain.widget.objects[1].visible = False
+    clicked.set(None)
     terrain.widget.camera = HOME
 
 
@@ -122,9 +121,10 @@ def _fly_valley():
 @reactive.effect
 def _mark_clicked():
     info = clicked()
+    marker = terrain.widget.objects[1]
     if info is None:
+        marker.visible = False
         return
     x, y, z = info["position"]
-    marker = terrain.widget.objects[1]
     marker.positions = np.array([[x, y, z]], dtype=np.float32)
     marker.visible = True
