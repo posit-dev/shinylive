@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Copy the Pyodide files of earlier shinylive releases into the site build.
+
+Each shiny version runs on exactly one Pyodide. Older py-shiny versions keep
+the Pyodide and packages of the shinylive release that shipped them, listed in
+shiny_versions.json's `python_releases` (minor -> release tag, shiny version,
+Pyodide version). For each one, this downloads the release's
+shinylive-<version>.tar.gz into downloads/ (once), and copies its
+shinylive/pyodide/ files into build/shinylive/pyodide-<pyodide version>/:
+
+- the Pyodide runtime files, shared by every release on that Pyodide;
+- the wheels and archives the release's lock lists;
+- the release's lock, as pyodide-lock-shiny-<minor>.json.
+
+Releases on the same Pyodide share one folder. When two releases ship one file
+name with different content (a locally built wheel), the later one goes in a
+<tag>/ subfolder and that release's lock points there. `make dist` leaves these folders
+out: the assets release carries one py-shiny.
+
+Usage: fetch_shiny_releases.py
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import sys
+import tarfile
+import tempfile
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+VERSIONS = ROOT / "shiny_versions.json"
+DOWNLOADS = ROOT / "downloads"
+BUILD = ROOT / "build" / "shinylive"
+RELEASE_URL = "https://github.com/posit-dev/shinylive/releases/download/{tag}/shinylive-{version}.tar.gz"
+# Records what a folder was built from, so an unchanged list is not copied again.
+STAMP = ".shiny-releases.json"
+# Files Pyodide loads by name rather than through the lock.
+ALWAYS_KEEP = {"python_stdlib.zip"}
+RELEASE_LOCKS = {"pyodide-lock.json", "pyodide-lock.orig.json"}
+
+
+def lock_name(minor: str) -> str:
+    return f"pyodide-lock-shiny-{minor}.json"
+
+
+def folder_name(pyodide_version: str) -> str:
+    return f"pyodide-{pyodide_version}"
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _download(tag: str) -> Path:
+    version = tag.removeprefix("v")
+    dest = DOWNLOADS / f"shinylive-{version}.tar.gz"
+    if dest.exists():
+        return dest
+    DOWNLOADS.mkdir(exist_ok=True)
+    url = RELEASE_URL.format(tag=tag, version=version)
+    print(f"Downloading {url}")
+    part = dest.with_suffix(".part")
+    with urllib.request.urlopen(url, timeout=600) as response, open(part, "wb") as f:
+        shutil.copyfileobj(response, f)
+    part.rename(dest)
+    return dest
+
+
+def _extract_pyodide(tarball: Path, tag: str, into: Path) -> Path:
+    prefix = f"shinylive-{tag.removeprefix('v')}/shinylive/pyodide/"
+    with tarfile.open(tarball) as tar:
+        members = [m for m in tar.getmembers() if m.name.startswith(prefix)]
+        if not members:
+            raise SystemExit(f"{tarball.name} has no {prefix}")
+        tar.extractall(into, members=members, filter="data")
+    return into / prefix
+
+
+def wanted_files(src: Path, lock: dict[str, Any]) -> list[Path]:
+    """The files of a release's Pyodide folder that the site needs: everything
+    that is not a package, plus the packages the lock lists."""
+    listed = {pkg["file_name"] for pkg in lock["packages"].values()} | ALWAYS_KEEP
+    keep: list[Path] = []
+    for path in sorted(p for p in src.rglob("*") if p.is_file()):
+        rel = path.relative_to(src)
+        name = rel.name
+        if name in RELEASE_LOCKS:
+            continue
+        package = name.removesuffix(".metadata")
+        if package.endswith((".whl", ".zip")) and package not in listed:
+            continue
+        keep.append(rel)
+    return keep
+
+
+def copy_release(src: Path, dest: Path, minor: str, release: dict[str, str]) -> None:
+    with open(src / "pyodide-lock.json") as f:
+        lock = json.load(f)
+    found = (lock["info"].get("version"), lock["packages"].get("shiny", {}).get("version"))
+    expected = (release["pyodide"], release["shiny"])
+    if found != expected:
+        raise SystemExit(
+            f"{release['release']} ships Pyodide {found[0]} and shiny {found[1]}, but "
+            f"shiny_versions.json says Pyodide {expected[0]} and shiny {expected[1]}"
+        )
+    # A package built locally (shiny, faicons, ...) can have the same file name
+    # in two releases but different bytes. The later release then keeps its
+    # copy in a <tag>/ subfolder, and its lock points there.
+    moved: dict[str, str] = {}
+    for rel in wanted_files(src, lock):
+        target = dest / rel
+        if target.exists() and _sha256(target) != _sha256(src / rel):
+            target = dest / release["release"] / rel
+            moved[rel.name] = f"{release['release']}/{rel.name}"
+        if target.exists():
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src / rel, target)
+    for pkg in lock["packages"].values():
+        if pkg["file_name"] in moved:
+            pkg["file_name"] = moved[pkg["file_name"]]
+    with open(dest / lock_name(minor), "w") as f:
+        json.dump(lock, f)
+
+
+def main() -> int:
+    releases: dict[str, dict[str, str]] = json.loads(VERSIONS.read_text()).get(
+        "python_releases", {}
+    )
+    by_folder: dict[str, dict[str, dict[str, str]]] = {}
+    for minor, release in releases.items():
+        by_folder.setdefault(folder_name(release["pyodide"]), {})[minor] = release
+
+    # Folders for a Pyodide no release uses any more.
+    for old in BUILD.glob("pyodide-[0-9]*"):
+        if old.name not in by_folder:
+            print(f"Removing {old.relative_to(ROOT)}")
+            shutil.rmtree(old)
+
+    for folder, minors in by_folder.items():
+        dest = BUILD / folder
+        stamp = json.dumps(minors, sort_keys=True)
+        if (dest / STAMP).exists() and (dest / STAMP).read_text() == stamp:
+            print(f"{dest.relative_to(ROOT)} is up to date")
+            continue
+        shutil.rmtree(dest, ignore_errors=True)
+        dest.mkdir(parents=True)
+        for minor, release in minors.items():
+            print(f"Copying shiny {release['shiny']} from {release['release']} into {folder}/")
+            tarball = _download(release["release"])
+            with tempfile.TemporaryDirectory() as tmp:
+                src = _extract_pyodide(tarball, release["release"], Path(tmp))
+                copy_release(src, dest, minor, release)
+        (dest / STAMP).write_text(stamp)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

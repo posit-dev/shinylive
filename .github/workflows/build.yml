@@ -127,6 +127,15 @@ jobs:
         run: |
           make submodules
 
+      # The Pyodide of each earlier release in shiny_versions.json's
+      # python_releases comes from that release's archive (about 400 MB each).
+      - name: Cache the shinylive release archives
+        uses: actions/cache@v4
+        with:
+          path: downloads/shinylive-*.tar.gz
+          key: shinylive-releases-${{ hashFiles('shiny_versions.json') }}
+          restore-keys: shinylive-releases-
+
       - name: Build shinylive
         env:
           GOOGLE_TAG_MANAGER_ID: "GTM-KHBDBW7"

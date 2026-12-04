@@ -57,6 +57,15 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: make submodules-pull-shiny
 
+      # The Pyodide of each earlier release in shiny_versions.json's
+      # python_releases comes from that release's archive (about 400 MB each).
+      - name: Cache the shinylive release archives
+        uses: actions/cache@v4
+        with:
+          path: downloads/shinylive-*.tar.gz
+          key: shinylive-releases-${{ hashFiles('shiny_versions.json') }}
+          restore-keys: shinylive-releases-
+
       # `make all` refreshes shiny in the lock and the Python entries of
       # shiny_versions.json from it.
       - name: Build shinylive
