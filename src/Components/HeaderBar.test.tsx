@@ -207,4 +207,72 @@ describe("HeaderBar shiny version picker interaction", () => {
     const select = render(picker);
     expect(select.hasAttribute("aria-disabled")).toBe(false);
   });
+
+  test("a pointer choice commits at once again after a navigation key's task ends", async () => {
+    const onSelect = jest.fn();
+    const select = render({ ...picker, onSelect });
+    arrowTo(select, "1.8.0");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    act(() => {
+      select.value = "1.7.0";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(onSelect).toHaveBeenCalledWith("1.7.0");
+  });
+});
+
+describe("HeaderBar buttons", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeAll(() => {
+    (
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true;
+  });
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  test("show no buttons without callbacks", () => {
+    act(() => {
+      root.render(<HeaderBar headerBarCallbacks={null} appEngine="r" />);
+    });
+    expect(container.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  test.each([
+    ["loadLocalFiles", "Load project from a directory on disk"],
+    ["saveLocalFiles", "Save all project files to disk"],
+    ["downloadFiles", "Download project files"],
+    ["openEditorWindow", "Open files in new editor window"],
+    ["openEditorWindowFromViewer", "Open a copy in editor view"],
+    ["showShareModal", "Create share link"],
+  ] as const)("%s shows its button, which calls it", (callback, label) => {
+    const fn = jest.fn();
+    act(() => {
+      root.render(
+        <HeaderBar
+          headerBarCallbacks={{ [callback]: fn }}
+          appEngine="python"
+        />,
+      );
+    });
+    const buttons = container.querySelectorAll("button");
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].getAttribute("aria-label")).toBe(label);
+    expect(buttons[0].querySelector("svg")).not.toBeNull();
+    act(() => buttons[0].click());
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
 });

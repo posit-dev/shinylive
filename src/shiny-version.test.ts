@@ -1,7 +1,12 @@
 import cases from "../shiny_version_cases.json";
+import shinyVersionsJson from "../shiny_versions.json";
 import {
+  bundledShinyVersions,
+  compareVersions,
   findShinySpec,
+  minorOf,
   newestBundled,
+  parseDescriptionEntry,
   parseRequirementsLine,
   resolveShinyVersion,
   shinyVersionMessage,
@@ -250,5 +255,65 @@ describe("shinyVersionMessage()", () => {
     expect(shinyVersionMessage(resolved, "1.8.0")).toBe(
       "requested shiny 1.6.5, running 1.8.0",
     );
+  });
+});
+
+describe("parseDescriptionEntry()", () => {
+  test("an entry that is not a package name is not shiny", () => {
+    expect(parseDescriptionEntry("1shiny")).toBeNull();
+  });
+
+  test("a shiny entry with a constraint it cannot read is unparseable", () => {
+    expect(parseDescriptionEntry("shiny (>= soon)")).toEqual({
+      kind: "unparseable",
+      line: "shiny (>= soon)",
+    });
+  });
+});
+
+describe("bundledShinyVersions()", () => {
+  test("reads shiny_versions.json", () => {
+    expect(bundledShinyVersions("python")).toEqual(shinyVersionsJson.python);
+    expect(bundledShinyVersions("r")).toEqual(shinyVersionsJson.r);
+  });
+});
+
+describe("compareVersions() and minorOf()", () => {
+  test("pads the shorter version with zeros", () => {
+    expect(compareVersions("1.6", "1.6.0")).toBe(0);
+    expect(compareVersions("1.6.1", "1.6")).toBeGreaterThan(0);
+    expect(compareVersions("1.6", "1.6.1")).toBeLessThan(0);
+  });
+
+  test("fills a missing major or minor with zero", () => {
+    expect(minorOf("2")).toBe("2.0");
+    expect(minorOf("*")).toBe("0.0");
+  });
+});
+
+describe("resolveShinyVersion() range operators", () => {
+  const available: AvailableVersions = {
+    "1.9": "1.9.0",
+    "1.8": "1.8.0",
+    "1.7": "1.7.0",
+    "1.6": "1.6.4",
+  };
+  const resolve = (line: string) =>
+    resolveShinyVersion(
+      [{ name: "requirements.txt", content: line + "\n" }],
+      "python",
+      available,
+    ).minor;
+
+  test("== inside a range matches by minor", () => {
+    expect(resolve("shiny==1.7.*,!=1.7.1")).toBe("1.7");
+  });
+
+  test("> and <= bound the range", () => {
+    expect(resolve("shiny>1.6.4,<=1.8.0")).toBe("1.8");
+  });
+
+  test("~= with more parts than the version pads the version with zeros", () => {
+    expect(resolve("shiny~=1.8.0.0.0")).toBe("1.8");
   });
 });

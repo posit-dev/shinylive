@@ -286,3 +286,43 @@ describe("applyShinyVersionOption()", () => {
     ).toThrow('for example #| shiny-version: "1.10"');
   });
 });
+
+describe("writeShinyPin() edge cases", () => {
+  const pin = (name: string, before: string, engine: "python" | "r") =>
+    contentOf(writeShinyPin([text(name, before)], engine, "1.6.4"), name);
+
+  test("an empty requirements.txt gets a shiny line", () => {
+    expect(pin("requirements.txt", "", "python")).toBe("shiny==1.6.4\n");
+  });
+
+  test("keeps a requirements.txt without a final newline that way", () => {
+    expect(pin("requirements.txt", "numpy\nshiny>=1.5", "python")).toBe(
+      "numpy\nshiny==1.6.4",
+    );
+  });
+
+  test("a shiny line the rewrite cannot split is replaced whole", () => {
+    // U+2028 is whitespace to the reader but ends `.` in the rewrite pattern.
+    expect(pin("requirements.txt", "shiny\u2028==1.8.0\n", "python")).toBe(
+      "shiny==1.6.4\n",
+    );
+  });
+
+  test("keeps a DESCRIPTION without a final newline that way", () => {
+    expect(
+      pin("DESCRIPTION", "Package: app\nImports: shiny (>= 1.8)", "r"),
+    ).toBe("Package: app\nImports: shiny (== 1.6.4)");
+  });
+
+  test("adds shiny to a one-line Imports field without a final newline", () => {
+    expect(pin("DESCRIPTION", "Package: app\nImports: dplyr", "r")).toBe(
+      "Package: app\nImports: dplyr, shiny (== 1.6.4)",
+    );
+  });
+
+  test("adds shiny under an empty Imports field", () => {
+    expect(pin("DESCRIPTION", "Package: app\nImports:\n", "r")).toBe(
+      "Package: app\nImports:\n    shiny (== 1.6.4)\n",
+    );
+  });
+});
