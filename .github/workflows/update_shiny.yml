@@ -69,7 +69,9 @@ jobs:
       - name: Cache the shinylive release archives
         uses: actions/cache@v4
         with:
-          path: downloads/shinylive-*.tar.gz
+          path: |
+            downloads/shinylive-*.tar.gz
+            downloads/pyodide-lock-*.json
           key: shinylive-releases-${{ steps.releases-key.outputs.key }}
           restore-keys: shinylive-releases-
 

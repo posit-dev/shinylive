@@ -43,7 +43,8 @@ bottom:
     `python_releases` entry into `build/shinylive/pyodide-<pyodide>/`, with one
     `pyodide-lock-shiny-<minor>.json` per release (downloads `shinylive-<version>.tar.gz` into
     `downloads/` the first time). See `pythonPackageVersions.md`.
-12. `check_shiny_bundle` — `scripts/check_shiny_bundle.py` checks the locks and files (and, with
+12. `check_shiny_bundle` — `scripts/check_shiny_bundle.py` (run as
+    `python3 -m scripts.check_shiny_bundle`, since it imports from `scripts/`) checks the locks and files (and, with
     `R_SHINY_IMAGE_BASE_URL` set, the per-minor images) against `shiny_versions.json`, and fails
     the build on any mismatch.
 13. `create_typeshed_json` and `copy_pyright` — the editor's type checker (below).
@@ -51,9 +52,10 @@ bottom:
     `export_template/`.
 15. `_shinylive` — the only step that runs `scripts/build.ts`: `buildjs-prod`, then
     `cp -Lr site/. _shinylive/py`; then `buildjs-prod-r`, then `cp -Lr site/. _shinylive/r`.
-    After each copy, `prune_unlisted_packages` drops the wheels and zips in the copy's `pyodide/`
-    that its `pyodide-lock.json` does not list. The `pyodide-<version>/` folders are copied as
-    they are.
+    Each page starts only its own engine, so each copy drops the other language's files: `py/`
+    loses `shinylive/webr/`, and `r/` loses `shinylive/pyodide/`, `shinylive/pyodide-<version>/`
+    and `shinylive/pyright/`. In `py/`, `prune_unlisted_packages` also drops the wheels and zips
+    in `pyodide/` that its `pyodide-lock.json` does not list.
 
 Versions live at the top of the `Makefile`: `PYODIDE_VERSION`, `R_SHINY_VERSION` (the single R
 image used when `R_SHINY_IMAGE_BASE_URL` is empty), and `LIBSASS_WHEEL`. The webR version is the
@@ -148,10 +150,12 @@ after one second if no page has connected.
 - `site/` — tracked except the generated `*/index.html`. `site/shinylive` and
   `site/shinylive-sw.js` are tracked symlinks into `build/`.
 - `_shinylive/` — the deploy folder. Only `_redirects` and `favicon.ico` are tracked; `py/` and `r/`
-  are full copies of `site/` with symlinks resolved (`cp -L`), so each has its own Pyodide, webR,
-  and every listed shiny version (including the `pyodide-<version>/` folders, about 700 MB for
-  0.27.7), minus the wheels and zips in `pyodide/` that its lock does not list.
-  `build/scripts/` and `build/export_template/` are not in it.
+  are copies of `site/` with symlinks resolved (`cp -L`), each with only its own language: `py/`
+  has Pyodide (including the `pyodide-<version>/` folders, about 105 MB for 0.27.7, minus the
+  wheels and zips in `pyodide/` that its lock does not list) and pyright, `r/` has webR.
+  `build/scripts/` and `build/export_template/` are not in it. GitHub Pages allows 1 GB for a
+  published site. `_shinylive/` is about 500 MiB (Dec 2026: `py/` 435 MiB, `r/` 65 MiB); keep large
+  files out.
 - `export_template/` — the HTML that the Python and R `shinylive export` commands fill in
   (`{{REL_PATH}}`, `{{APP_ENGINE}}`, `{{#title}}`, `include_in_head`, ...). `edit/index.html`
   redirects to `../index.html?_shinylive-mode=editor-terminal-viewer`.
