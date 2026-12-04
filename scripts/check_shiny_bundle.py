@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Check that the built bundle agrees with shiny_versions.json.
 
-Python: every bundled minor has a pyodide-lock-shiny-<minor>.json whose shiny
-entry is the listed exact version, every dependency a lock names is in that
-lock, every wheel a lock names is on disk (apart from the test tarballs the
-build excludes), no lock exists for a minor outside the list, and
-pyodide-lock.json is the newest lock. R, checked when run with --r: every
+Python: the bundled shiny is in pyodide/pyodide-lock.json, and each shiny in
+`python_releases` is in pyodide-<pyodide>/pyodide-lock-shiny-<minor>.json. For
+each lock: its shiny entry is the listed exact version, every dependency it
+names is in it, and every wheel it names is on disk (apart from the test
+tarballs the build excludes). R, checked when run with --r: every
 bundled minor has both image files under webr/shiny-<minor>/, and the default
 image files exist in webr/.
 
@@ -15,6 +15,7 @@ Deliberately stdlib-only, like scripts/check_examples_index.mjs.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from fnmatch import fnmatch
 from pathlib import Path
@@ -28,50 +29,58 @@ BUILD = ROOT / "build" / "shinylive"
 EXCLUDED_FILES = ("*test*.tar", "*-tests.zip")
 
 
+def _normalize(name: str) -> str:
+    # PEP 503. Pyodide's own lock spells some dependencies with underscores or
+    # dots (pydantic_core, ruamel.yaml) while its keys use dashes, and Pyodide
+    # normalizes both when it looks a package up.
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
 def _load(path: Path) -> dict:
     with open(path) as f:
         return json.load(f)
 
 
-def check_python(versions: dict[str, str], pyodide_dir: Path) -> list[str]:
+def _check_lock(name: str, path: Path, exact: str) -> list[str]:
+    """The lock exists, its shiny is `exact`, every dependency it names is in
+    it, and every file it names is next to it."""
+    if not path.exists():
+        return [f"{name} is missing"]
     problems: list[str] = []
-    newest_minor = next(iter(versions))
-
-    for minor, exact in versions.items():
-        name = f"pyodide-lock-shiny-{minor}.json"
-        path = pyodide_dir / name
-        if not path.exists():
-            problems.append(f"{name} is missing")
+    packages = _load(path)["packages"]
+    shiny = packages.get("shiny")
+    if shiny is None:
+        problems.append(f"{name}: no shiny entry")
+    elif shiny["version"] != exact:
+        problems.append(f"{name}: shiny is {shiny['version']}, shiny_versions.json says {exact}")
+    names = {_normalize(key) for key in packages}
+    for pkg in packages.values():
+        for dep in pkg["depends"]:
+            if _normalize(dep) not in names:
+                problems.append(f"{name}: {pkg['name']} depends on {dep}, which the lock does not list")
+        if any(fnmatch(pkg["file_name"], pattern) for pattern in EXCLUDED_FILES):
             continue
-        packages = _load(path)["packages"]
-        shiny = packages.get("shiny")
-        if shiny is None:
-            problems.append(f"{name}: no shiny entry")
-        elif shiny["version"] != exact:
-            problems.append(f"{name}: shiny is {shiny['version']}, shiny_versions.json says {exact}")
-        for pkg in packages.values():
-            for dep in pkg["depends"]:
-                if dep not in packages:
-                    problems.append(f"{name}: {pkg['name']} depends on {dep}, which the lock does not list")
-            if any(fnmatch(pkg["file_name"], pattern) for pattern in EXCLUDED_FILES):
-                continue
-            if not (pyodide_dir / pkg["file_name"]).exists():
-                problems.append(f"{name}: {pkg['file_name']} is not in the pyodide directory")
+        if not (path.parent / pkg["file_name"]).exists():
+            problems.append(f"{name}: {pkg['file_name']} is not in {path.parent.name}/")
+    return problems
 
-    for path in sorted(pyodide_dir.glob("pyodide-lock-shiny-*.json")):
-        minor = path.name.removeprefix("pyodide-lock-shiny-").removesuffix(".json")
-        if minor not in versions:
-            problems.append(f"{path.name}: {minor} is not in shiny_versions.json")
 
-    default = pyodide_dir / "pyodide-lock.json"
-    if default.exists():
-        shiny = _load(default)["packages"].get("shiny")
-        newest = versions[newest_minor]
-        if shiny is None or shiny["version"] != newest:
-            found = "absent" if shiny is None else shiny["version"]
-            problems.append(f"pyodide-lock.json: shiny is {found}, but the newest bundled version is {newest}")
-    else:
-        problems.append("pyodide-lock.json is missing")
+def check_python(versions: dict, build_dir: Path) -> list[str]:
+    """The bundled shiny is in pyodide/pyodide-lock.json; each release's shiny
+    is in pyodide-<pyodide>/pyodide-lock-shiny-<minor>.json."""
+    releases: dict[str, dict[str, str]] = versions.get("python_releases", {})
+    bundled = [m for m in versions["python"] if m not in releases]
+    if len(bundled) != 1:
+        return [f"shiny_versions.json should list one bundled Python shiny, not {bundled}"]
+    problems = _check_lock(
+        "pyodide/pyodide-lock.json",
+        build_dir / "pyodide" / "pyodide-lock.json",
+        versions["python"][bundled[0]],
+    )
+    for minor, release in releases.items():
+        folder = f"pyodide-{release['pyodide']}"
+        name = f"pyodide-lock-shiny-{minor}.json"
+        problems += _check_lock(f"{folder}/{name}", build_dir / folder / name, release["shiny"])
     return problems
 
 
@@ -91,7 +100,7 @@ def check_r(versions: dict[str, str], webr_dir: Path) -> list[str]:
 
 def main(argv: list[str]) -> int:
     versions = _load(ROOT / "shiny_versions.json")
-    problems = check_python(versions["python"], BUILD / "pyodide")
+    problems = check_python(versions, BUILD)
     if "--r" in argv:
         problems += check_r(versions["r"], BUILD / "webr")
     for problem in problems:

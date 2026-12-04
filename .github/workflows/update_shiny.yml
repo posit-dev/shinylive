@@ -1,9 +1,10 @@
 name: Update shiny versions
 
-# Moves the bundled window forward: recomputes shiny_versions.json from the
-# PyPI and CRAN release lists, pins the py-shiny submodule to the newest
-# Python release tag (the test controllers install from it), rebuilds the
-# locks, and opens a pull request when anything changed.
+# Moves the bundled shiny forward: recomputes the R window in
+# shiny_versions.json from CRAN, pulls the py-shiny submodule to py-shiny's
+# main branch (the bundled py-shiny is the newest dev build; older Python
+# versions come from earlier shinylive releases, see python_releases), rebuilds
+# the lock, and opens a pull request when anything changed.
 #
 # Pull requests opened with the default github.token do not trigger
 # pull_request workflows. The repository secret UPDATE_SHINY_TOKEN (a
@@ -50,22 +51,16 @@ jobs:
       - name: Check out submodules
         run: make submodules
 
-      - name: Recompute shiny_versions.json
-        run: python3 scripts/update_shiny_versions.py
+      - name: Pull latest py-shiny
+        run: make submodules-pull-shiny
 
-      - name: Pin py-shiny to the newest bundled release
-        run: |
-          NEWEST=$(python3 -c "import json; print(next(iter(json.load(open('shiny_versions.json'))['python'].values())))")
-          git -C packages/py-shiny fetch --tags
-          git -C packages/py-shiny checkout "v$NEWEST"
-
-      # `make all` only refreshes the local packages in the lock, so a move of
-      # the window needs a full re-resolution of every bundled minor first.
-      - name: Re-resolve shinylive_lock.json
-        run: make update_packages_lock
-
+      # `make all` refreshes shiny in the lock and the Python entries of
+      # shiny_versions.json from it.
       - name: Build shinylive
         run: make all
+
+      - name: Recompute the R versions in shiny_versions.json
+        run: python3 scripts/update_shiny_versions.py
 
       - name: Set up git within GHA
         uses: actions4git/setup-git@v1
@@ -96,11 +91,11 @@ jobs:
             fi
           fi
           if git diff --quiet -- shiny_versions.json; then
-            TITLE="build: update the bundled Python packages"
-            BODY="The bundled shiny versions are unchanged. This re-resolves the Python packages in shinylive_lock.json against their newest releases."
+            TITLE="build: pull the latest py-shiny"
+            BODY="Pulls packages/py-shiny to py-shiny's main branch and refreshes shinylive_lock.json. The listed shiny versions are unchanged."
           else
-            TITLE="build: move the bundled shiny window forward"
-            BODY="shiny_versions.json lists the newest patch of the last five shiny minors on PyPI and CRAN. This updates it, pins packages/py-shiny to the newest Python release, and re-resolves shinylive_lock.json for every bundled minor."
+            TITLE="build: move the bundled shiny versions forward"
+            BODY="Pulls packages/py-shiny to py-shiny's main branch, and updates shiny_versions.json: the bundled py-shiny, and the newest patch of the last five shiny minors on CRAN."
           fi
           git checkout -B "$BRANCH"
           git add shiny_versions.json shinylive_lock.json packages/py-shiny
