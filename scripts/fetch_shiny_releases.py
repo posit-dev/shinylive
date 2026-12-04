@@ -67,11 +67,26 @@ def stamp_path(folder: str) -> Path:
     return BUILD.parent / f".shiny-releases-{folder}.json"
 
 
+def stock_lock_name(pyodide_version: str) -> str:
+    return f"pyodide-lock-{pyodide_version}.json"
+
+
 def remove_unused_archives(tags: set[str]) -> None:
     """Delete downloaded release archives that no listed release uses, so the
     downloads/ folder (and the CI cache of it) does not keep growing."""
     keep = {archive_name(tag) for tag in tags}
     for old in DOWNLOADS.glob("shinylive-*.tar.gz"):
+        if old.name not in keep:
+            print(f"Removing {old.relative_to(ROOT)}")
+            old.unlink()
+
+
+def remove_unused_stock_locks(pyodide_versions: set[str]) -> None:
+    """Delete downloaded stock Pyodide locks that no listed release uses. The
+    glob only matches these locks: the Makefile's other downloads are
+    pyodide-<version>.tar.bz2 archives."""
+    keep = {stock_lock_name(v) for v in pyodide_versions}
+    for old in DOWNLOADS.glob("pyodide-lock-*.json"):
         if old.name not in keep:
             print(f"Removing {old.relative_to(ROOT)}")
             old.unlink()
@@ -112,7 +127,7 @@ def _extract_pyodide(tarball: Path, tag: str, into: Path) -> Path:
 
 def _download_stock_lock(pyodide_version: str) -> dict[str, Any]:
     """Stock Pyodide's lock, downloaded into downloads/ once."""
-    dest = DOWNLOADS / f"pyodide-lock-{pyodide_version}.json"
+    dest = DOWNLOADS / stock_lock_name(pyodide_version)
     if not dest.exists():
         DOWNLOADS.mkdir(exist_ok=True)
         url = CDN_URL.format(version=pyodide_version) + "pyodide-lock.json"
@@ -191,6 +206,15 @@ def copy_release(
     for rel in wanted_files(src, lock):
         target = dest / rel
         if target.exists() and _sha256(target) != _sha256(src / rel):
+            if _has_vendored_libs(src / rel):
+                # Pyodide 0.27 looks for the wheel's .libs/ folder by the
+                # lock's file_name, which a <tag>/ prefix breaks.
+                raise SystemExit(
+                    f"{release['release']} ships {rel.name} with other bytes than an "
+                    f"earlier release, and it has a .libs/ folder, so it cannot move "
+                    f"to {release['release']}/: Pyodide 0.27 would not find its "
+                    f"shared libraries"
+                )
             target = dest / release["release"] / rel
             moved[rel.name] = f"{release['release']}/{rel.name}"
         if target.exists():
@@ -213,6 +237,7 @@ def main() -> int:
         by_folder.setdefault(folder_name(release["pyodide"]), {})[minor] = release
 
     remove_unused_archives({release["release"] for release in releases.values()})
+    remove_unused_stock_locks({release["pyodide"] for release in releases.values()})
 
     # Folders for a Pyodide no release uses any more.
     for old in BUILD.glob("pyodide-[0-9]*"):

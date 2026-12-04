@@ -1,6 +1,6 @@
 ---
 title: Python Package Versions in Shinylive
-description: Where the Python package versions come from. The bundled shiny (py-shiny main from the packages/ submodule) uses shinylive_requirements.json, shinylive_lock.json, and pyodide-lock.json, built by scripts/pyodide_packages.py; older shiny versions reuse the Pyodide of earlier shinylive releases (python_releases in shiny_versions.json, copied by scripts/fetch_shiny_releases.py into pyodide-<version>/ for the site only, with stock Pyodide packages loaded from the jsDelivr CDN to stay under the GitHub Pages 1 GB limit). Also covers scripts/check_shiny_bundle.py, update_shiny.yml, how to add a release, and why py-shiny main's docs are not a safe guide when updating example apps.
+description: Where the Python package versions come from. The bundled shiny (py-shiny main from the packages/ submodule) uses shinylive_requirements.json, shinylive_lock.json, and pyodide-lock.json, built by scripts/pyodide_packages.py; older shiny versions reuse the Pyodide of earlier shinylive releases (python_releases in shiny_versions.json, copied by scripts/fetch_shiny_releases.py into pyodide-<version>/ for the site only, with stock Pyodide packages loaded from the jsDelivr CDN to stay under the GitHub Pages 1 GB limit, so older versions need cdn.jsdelivr.net reachable at runtime). Also covers scripts/check_shiny_bundle.py, update_shiny.yml, how to add a release, and why py-shiny main's docs are not a safe guide when updating example apps.
 ---
 
 # Python Package Versions in Shinylive
@@ -139,7 +139,8 @@ is the Python (major.minor) of the bundled Pyodide, which `update_shiny_versions
   deleted.
 - For each release it downloads
   `https://github.com/posit-dev/shinylive/releases/download/<tag>/shinylive-<version>.tar.gz`
-  into `downloads/` (once; CI caches `downloads/shinylive-*.tar.gz`), and extracts only
+  into `downloads/` (once; CI caches `downloads/shinylive-*.tar.gz` and
+  `downloads/pyodide-lock-*.json`), and extracts only
   `shinylive/pyodide/`.
 - It fails if the release's `pyodide-lock.json` has another Pyodide (`info.version`) or shiny than
   the entry says.
@@ -149,7 +150,9 @@ is the Python (major.minor) of the bundled Pyodide, which `update_shiny_versions
   `file_name` and `sha256` match stock's entry gets the absolute CDN URL as its `file_name`, and is
   not copied (nor its `.metadata`). Pyodide 0.27.7 resolves `file_name` with
   `new URL(file_name, indexURL)`, so it fetches these from jsDelivr (which sends CORS and CORP
-  headers, so the page's COEP `require-corp` allows them).
+  headers, so the page's COEP `require-corp` allows them). So an older shiny version needs
+  `cdn.jsdelivr.net` to be reachable when the app runs; there is no fallback to local copies.
+  The bundled shiny does not: its `pyodide/` folder holds every package.
 - Exception: a stock wheel that carries shared libraries in a `<name>.libs/` folder (fiona, h5py,
   netcdf4, pyheif, rasterio, shapely) stays local. Pyodide 0.27 searches
   `<site-packages>/<file_name before the first "-">.libs` for them, which a URL breaks: shapely
@@ -161,12 +164,14 @@ is the Python (major.minor) of the bundled Pyodide, which `update_shiny_versions
   not copied.
 - Releases in one folder share files. When two releases ship one file name with different bytes
   (a locally built wheel such as faicons), the later release's copy goes in a `<tag>/` subfolder,
-  and that release's lock `file_name` points there.
+  and that release's lock `file_name` points there. A wheel with a `<name>.libs/` folder cannot
+  move there (Pyodide 0.27 would not find its libraries), so the script fails instead.
 - A `build/.shiny-releases-pyodide-<version>.json` stamp (outside the site) records the releases
   the folder was built from and a `STAMP_FORMAT` number; when both are unchanged the folder is not
   copied again. Raise `STAMP_FORMAT` when the copy logic changes.
-- Archives in `downloads/` that no listed release uses are deleted. CI caches `downloads/` under a
-  key made from the release tags only, so other edits to `shiny_versions.json` reuse the cache.
+- Archives and stock locks in `downloads/` that no listed release uses are deleted. CI caches
+  them under a key made from the release tags only (a tag fixes its Pyodide version), so other
+  edits to `shiny_versions.json` reuse the cache.
 
 The Pyodide 0.27.7 folder is about 105 MB (it was 693 MB before stock packages came from the CDN).
 It ends up in both `_shinylive/py` and `_shinylive/r`, which together must stay under the GitHub

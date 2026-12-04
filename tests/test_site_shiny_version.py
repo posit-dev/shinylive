@@ -185,6 +185,51 @@ def test_an_export_of_an_app_pinned_to_a_release_version_runs_the_bundled_one(
     expect_only_the_lock_probe_failed(errors, oldest_minor)
 
 
+# The oldest release's Pyodide folder loads stock packages from the jsDelivr
+# CDN, except wheels with a .libs/ folder, which stay local.
+OLDEST_RELEASE_PY = VERSIONS["python_releases"][
+    min(VERSIONS["python_releases"], key=lambda m: tuple(map(int, m.split("."))))
+]["shiny"]
+
+PACKAGE_APP_PY = """from shiny import App, render, ui
+{code}
+
+app_ui = ui.page_fluid(ui.output_text("value"))
+
+
+def server(input, output, session):
+    @render.text
+    def value():
+        return str(result)
+
+
+app = App(app_ui, server)
+"""
+
+
+@needs_two_python_versions
+@pytest.mark.parametrize(
+    "code, expected",
+    [
+        # numpy comes from the CDN.
+        ("import numpy as np\nresult = int(np.arange(5).sum())", "10"),
+        # shapely is kept local: Pyodide 0.27 finds its .libs/ by file name.
+        ("from shapely.geometry import box\nresult = box(0, 0, 2, 3).area", "6.0"),
+    ],
+    ids=["numpy", "shapely"],
+)
+def test_the_oldest_release_loads_stock_packages(
+    page: Page, code: str, expected: str
+) -> None:
+    files = {
+        "app.py": PACKAGE_APP_PY.format(code=code),
+        "requirements.txt": f"shiny=={OLDEST_RELEASE_PY}\n",
+    }
+    page.goto(app_url_for_files("py", files))
+    wait_for_app_rendered(page)
+    expect(page.frame_locator(APP_FRAME).locator("#value")).to_have_text(expected)
+
+
 PICKER = 'select[aria-label="Shiny version"]'
 # The file tab list in FileTabs.tsx; each tab's name sits in .editor-filename.
 REQUIREMENTS_TAB = (
