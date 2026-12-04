@@ -8,7 +8,13 @@
       },
       {
         "category": "Featured",
-        "apps": ["cpuinfo", "regularization", "plotly", "altair", "ipyleaflet"]
+        "apps": [
+          "cpuinfo",
+          "regularization",
+          "single_cell_atlas",
+          "les_miserables_network",
+          "terrain_explorer"
+        ]
       },
       {
         "category": "Intermediate",
