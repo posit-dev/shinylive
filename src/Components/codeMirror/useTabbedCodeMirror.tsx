@@ -77,15 +77,11 @@ export function useTabbedCodeMirror({
         }
       }
     })();
-  }, [
-    // Note that the linter thinks we need to depend on `files`, but we don't --
-    // if we did, this would result in an infinite loop. We only want to remove
-    // `files` if `currentFilesFromApp` changes.
-    lspClient,
-    lspPathPrefix,
-    currentFilesFromApp,
-    inferEditorExtensions,
-  ]);
+    // Leaves out `files` on purpose: this effect sets `files`, so depending on
+    // it would loop forever. It only reads the old `files` to delete them from
+    // the language server when `currentFilesFromApp` changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lspClient, lspPathPrefix, currentFilesFromApp, inferEditorExtensions]);
 
   // ===========================================================================
   // File adding/removing/renaming

@@ -346,7 +346,7 @@ export function App({
         },
       });
     })();
-  }, [proxyHandle.ready, currentFiles]);
+  }, [proxyHandle, currentFiles]);
 
   // Set up message listener for communication with parent window.
   React.useEffect(() => {
@@ -403,8 +403,7 @@ export function App({
         return result;
       },
     });
-    if (currentFiles.some((file) => file.name === "app.py")) return;
-  }, [proxyHandle.ready, currentFiles]);
+  }, [proxyHandle]);
 
   React.useEffect(() => {
     if (appMode !== "viewer") return;
@@ -419,7 +418,7 @@ export function App({
         );
       },
     });
-  }, [appMode, startFiles]);
+  }, [appMode, appEngine, startFiles]);
 
   if (appMode === "examples-editor-terminal-viewer") {
     return (

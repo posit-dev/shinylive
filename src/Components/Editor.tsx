@@ -542,7 +542,7 @@ export default function Editor({
         fileContentsToUrlString(fileContents),
       "_blank",
     );
-  }, [files, syncActiveFileState]);
+  }, [appEngine, files, syncActiveFileState]);
 
   const [shareModalVisible, setShareModalVisible] = React.useState(false);
 
