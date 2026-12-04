@@ -1,0 +1,29 @@
+name: Prefer Ubuntu archive mirrors
+description: >
+  Put the Ubuntu archive mirrors ahead of the Azure mirror for apt, so a slow
+  Azure mirror does not stall `playwright install --with-deps`.
+
+# Some GitHub-hosted runners get very slow (~50-100 kB/s) downloads from
+# azure.archive.ubuntu.com. apt only moves to the next mirror when a download
+# stalls, not when it is slow, so one shard could spend 11 minutes on 35 MB of
+# Chromium system libraries. The runner images keep Azure first on purpose, so
+# this will not be fixed upstream. Azure stays as the last fallback.
+#
+# Copied from rstudio/shiny-workflows' setup-r-package:
+# https://github.com/rstudio/shiny-workflows/issues/75
+runs:
+  using: composite
+  steps:
+    - name: Prefer Ubuntu archive mirrors
+      if: ${{ runner.os == 'Linux' && runner.environment == 'github-hosted' }}
+      shell: bash
+      run: |
+        source /etc/os-release
+        if [[ "$ID" == "ubuntu" && -f /etc/apt/apt-mirrors.txt ]]; then
+          sudo sed -i \
+            -e '\|^http://azure\.archive\.ubuntu\.com/ubuntu/[[:space:]]|s/priority:1$/priority:3/' \
+            -e '\|^https://archive\.ubuntu\.com/ubuntu/[[:space:]]|s/priority:2$/priority:1/' \
+            -e '\|^https://security\.ubuntu\.com/ubuntu/[[:space:]]|s/priority:3$/priority:2/' \
+            /etc/apt/apt-mirrors.txt
+          cat /etc/apt/apt-mirrors.txt
+        fi
