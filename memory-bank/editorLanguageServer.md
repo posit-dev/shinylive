@@ -94,7 +94,7 @@ Do not edit the worker by hand.
    versions are installed in `venv/`, which may not match `shinylive_lock.json`.
 2. Reads the `typeshed` git submodule's `stdlib/`, leaving out modules that do not work in the
    browser (`tkinter`, `subprocess`, `socket`, `multiprocessing`, `unittest`, `xml`, and others).
-3. Adds `/src/pyrightconfig.json`: Python `3.12` (hard-coded as `PYODIDE_PYTHON_VERSION`), Linux,
+3. Adds `/src/pyrightconfig.json`: Python `3.14` (hard-coded as `PYODIDE_PYTHON_VERSION`), Linux,
    `basic` checking, `typeshedPath: /typeshed/`, and missing-import reports off.
 4. Writes one JSON object, virtual path to file text, to `build/shinylive/pyright/typeshed.en.json`.
 
