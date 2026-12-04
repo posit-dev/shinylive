@@ -211,6 +211,16 @@ class CheckStockLockTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 fsr.check_stock_lock(lock, "0.27.7")
 
+    def test_a_saved_lock_for_another_version_stops_the_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            downloads = Path(tmp)
+            (downloads / fsr.stock_lock_name("0.27.7")).write_text(
+                json.dumps({"info": {"version": "0.28.0"}, "packages": {"a": {}}})
+            )
+            with unittest.mock.patch.object(fsr, "DOWNLOADS", downloads):
+                with self.assertRaises(SystemExit):
+                    fsr._download_stock_lock("0.27.7")
+
 
 if __name__ == "__main__":
     unittest.main()

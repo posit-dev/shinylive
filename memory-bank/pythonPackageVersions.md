@@ -200,8 +200,9 @@ checks:
 - that each of those locks has the Python that `bundled_python` or the release's `python` names;
 - in each of those locks, that every `depends` name is in the lock (compared after PEP 503
   normalizing, since Pyodide's own lock spells some names with `_` or `.`), and that every file
-  is on disk, except Pyodide's test archives (`*test*.tar`, `*-tests.zip`) and CDN URLs
-  (`https://...`).
+  is on disk, except Pyodide's test archives (`*test*.tar`, `*-tests.zip`) and, in a release
+  lock only, URLs under that release's Pyodide CDN folder (`CDN_URL` from
+  `fetch_shiny_releases.py`). Any other URL is a problem.
 
 With `--r` (passed when `R_SHINY_IMAGE_BASE_URL` is set) it also checks the per-minor webR images.
 

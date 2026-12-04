@@ -126,7 +126,8 @@ def _extract_pyodide(tarball: Path, tag: str, into: Path) -> Path:
 
 
 def _download_stock_lock(pyodide_version: str) -> dict[str, Any]:
-    """Stock Pyodide's lock, downloaded into downloads/ once."""
+    """Stock Pyodide's lock, downloaded into downloads/ once. A saved copy
+    (perhaps from the CI cache) is checked again when read."""
     dest = DOWNLOADS / stock_lock_name(pyodide_version)
     if not dest.exists():
         DOWNLOADS.mkdir(exist_ok=True)
@@ -138,12 +139,14 @@ def _download_stock_lock(pyodide_version: str) -> dict[str, Any]:
         part = dest.with_suffix(".part")
         part.write_bytes(data)
         part.rename(dest)
-    return json.loads(dest.read_text())
+    lock = json.loads(dest.read_text())
+    check_stock_lock(lock, pyodide_version)
+    return lock
 
 
 def check_stock_lock(lock: dict[str, Any], pyodide_version: str) -> None:
-    """Stop when a downloaded stock lock is not the one asked for, so a wrong
-    file is never saved in downloads/ (or the CI cache of it)."""
+    """Stop when a stock lock is not the one asked for, so a wrong file is
+    never saved in downloads/ (or the CI cache of it) or used from there."""
     found = lock.get("info", {}).get("version")
     if found != pyodide_version or not lock.get("packages"):
         raise SystemExit(

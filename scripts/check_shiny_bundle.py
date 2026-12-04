@@ -10,7 +10,8 @@ names by their CDN URL). R, checked when run with --r: every
 bundled minor has both image files under webr/shiny-<minor>/, and the default
 image files exist in webr/.
 
-Deliberately stdlib-only, like scripts/check_examples_index.mjs.
+Deliberately stdlib-only, like scripts/check_examples_index.mjs. Run it from
+the repo root as `python3 -m scripts.check_shiny_bundle`.
 """
 
 from __future__ import annotations
@@ -21,6 +22,9 @@ import sys
 from fnmatch import fnmatch
 from pathlib import Path
 
+# Where a release lock points its stock Pyodide packages.
+from scripts.fetch_shiny_releases import CDN_URL
+
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "shinylive"
 
@@ -28,10 +32,6 @@ BUILD = ROOT / "build" / "shinylive"
 # 0.27, `*-tests.zip` since), so their lock entries have no file on disk by
 # design.
 EXCLUDED_FILES = ("*test*.tar", "*-tests.zip")
-
-# Where a release lock points its stock Pyodide packages; keep in sync with
-# CDN_URL in scripts/fetch_shiny_releases.py.
-CDN_URL = "https://cdn.jsdelivr.net/pyodide/v{version}/full/"
 
 
 def _normalize(name: str) -> str:

@@ -417,7 +417,7 @@ distclean: clean
 
 ## Check the built locks, wheels and images against shiny_versions.json
 check_shiny_bundle:
-	python3 scripts/check_shiny_bundle.py $(if $(R_SHINY_IMAGE_BASE_URL),--r)
+	python3 -m scripts.check_shiny_bundle $(if $(R_SHINY_IMAGE_BASE_URL),--r)
 
 ## Check that every example on disk is listed in examples/index.json
 examples-check-index:
