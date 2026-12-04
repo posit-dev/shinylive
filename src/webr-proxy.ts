@@ -14,6 +14,8 @@ export interface WebRProxy {
 
   runCode(code: string): Promise<string>;
 
+  terminate(): void;
+
   openChannel(
     path: string,
     appName: string,
@@ -42,6 +44,10 @@ class WebRWorkerProxy implements WebRProxy {
     private stderrCallback: (text: string) => void,
   ) {
     this.webR = new WebR(config);
+  }
+
+  terminate(): void {
+    this.webR.close();
   }
 
   async runCode(code: string) {
