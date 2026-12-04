@@ -21,6 +21,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: ./.github/actions/prefer-ubuntu-mirrors
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
