@@ -135,6 +135,7 @@ jobs:
         with:
           name: test-site-report
           path: test-results/
+          if-no-files-found: ignore
           retention-days: 30
 
       # =====================================================
