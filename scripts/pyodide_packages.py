@@ -263,6 +263,13 @@ SHARED_CONSTRAINTS: list[str] = ["starlette<1.3"]
 # stock version still fails the resolution.
 STOCK_OVERRIDES = {"typing-extensions", "orjson", "narwhals"}
 
+# Stock Pyodide packages that uv may move past their stock version, because the
+# stock version has a bug the bundle must not ship. They get no constraint, and
+# their resolved version goes into the lock in place of the stock one. Pyodide
+# 314 ships altair 6.0.0, which sends NaN from pandas 3 string columns as
+# invalid JSON; 6.3.0 fixes it.
+STOCK_UPGRADES = {"altair"}
+
 # Local wheels whose platform tag uv may not accept for the pyodide target.
 # They are added to each lock directly; none of them has dependencies that
 # need resolving.
@@ -301,11 +308,12 @@ def uv_constraints(
     local wheel at its version, then the per-minor extras. Stock entries that
     are shared libraries or CPython modules are skipped; they are not PyPI
     distributions, and some (openssl 1.1.1w) have versions uv cannot parse.
-    STOCK_OVERRIDES go to uv_overrides instead."""
+    STOCK_OVERRIDES go to uv_overrides instead, and STOCK_UPGRADES get no
+    line."""
     lines = [
         f"{info['name']}=={info['version']}"
         for info in _stock_python_packages(stock)
-        if normalize_name(info["name"]) not in STOCK_OVERRIDES
+        if normalize_name(info["name"]) not in STOCK_OVERRIDES | STOCK_UPGRADES
     ]
     lines += [f"{name}=={version}" for name, version in local.items()]
     return lines + list(extra)
@@ -438,13 +446,19 @@ def _lock_entries_for(
     pinned: dict[str, str], required: list[RequirementsPackage], stock: dict[str, Any]
 ) -> dict[str, LockfilePackageInfo]:
     """Lock entries for every pinned package that Pyodide does not already
-    include. Local wheels are read from packages/, the rest from PyPI at the
-    pinned version."""
-    stock_names = {normalize_name(name) for name in stock}
+    include at the pinned version (a package in STOCK_UPGRADES can be pinned
+    above its stock version). Local wheels are read from packages/, the rest
+    from PyPI at the pinned version."""
+    # Shared libraries and CPython modules are left out; some (openssl 1.1.1w)
+    # have versions that Version() cannot parse.
+    stock_versions = {
+        normalize_name(info["name"]): info["version"]
+        for info in _stock_python_packages(stock)
+    }
     local = local_wheel_versions(required)
     entries: dict[str, LockfilePackageInfo] = {}
     for name, version in pinned.items():
-        if name in stock_names:
+        if name in stock_versions and Version(stock_versions[name]) == Version(version):
             continue
         if name in local:
             info = _find_package_info_lockfile_one(

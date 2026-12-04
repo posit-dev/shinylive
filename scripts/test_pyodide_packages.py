@@ -64,6 +64,14 @@ class UvInputTest(unittest.TestCase):
             pp.uv_overrides(stock), ["orjson==3.10.1", "typing-extensions==4.11.0"]
         )
 
+    def test_stock_upgrades_get_no_constraint(self):
+        stock = {
+            "numpy": {"name": "numpy", "version": "2.0.2"},
+            "altair": {"name": "altair", "version": "6.0.0"},
+        }
+        self.assertEqual(pp.uv_constraints(stock, {}, extra=[]), ["numpy==2.0.2"])
+        self.assertEqual(pp.uv_overrides(stock), [])
+
 
 class LockFormatTest(unittest.TestCase):
     def test_reads_format_2(self):
@@ -95,6 +103,18 @@ class LockEntriesTest(unittest.TestCase):
     def test_keeps_entry_when_pypi_version_matches_uv_pin(self):
         with mock.patch.object(pp, "_get_pypi_package_info", return_value=self._pypi_info("0.4.4")):
             entries = pp._lock_entries_for({"siuba": "0.4.4"}, [], {})
+        self.assertEqual(entries["siuba"]["version"], "0.4.4")
+
+    def test_skips_a_stock_package_at_its_stock_version(self):
+        stock = {"siuba": {"name": "siuba", "version": "0.4.4"}}
+        with mock.patch.object(pp, "_get_pypi_package_info") as pypi:
+            self.assertEqual(pp._lock_entries_for({"siuba": "0.4.4"}, [], stock), {})
+        pypi.assert_not_called()
+
+    def test_locks_a_stock_package_pinned_above_its_stock_version(self):
+        stock = {"siuba": {"name": "siuba", "version": "0.4.2"}}
+        with mock.patch.object(pp, "_get_pypi_package_info", return_value=self._pypi_info("0.4.4")):
+            entries = pp._lock_entries_for({"siuba": "0.4.4"}, [], stock)
         self.assertEqual(entries["siuba"]["version"], "0.4.4")
 
 

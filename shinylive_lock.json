@@ -509,12 +509,28 @@
       "libsass": {
         "name": "libsass",
         "version": "0.23.0",
-        "filename": "libsass-0.23.0-cp312-abi3-pyodide_2024_0_wasm32.whl",
+        "filename": "libsass-0.23.0-cp314-abi3-pyemscripten_2026_0_wasm32.whl",
         "sha256": null,
         "url": null,
         "depends": [],
         "imports": [
           "libsass"
+        ]
+      },
+      "altair": {
+        "name": "altair",
+        "version": "6.3.0",
+        "filename": "altair-6.3.0-py3-none-any.whl",
+        "sha256": "7defb6ca730676dfc99a299768e2769f51585fcb3dc960ea71aacc368929d65e",
+        "url": "https://files.pythonhosted.org/packages/ca/b9/10a8bb13a0462e0bc4e02c0b7b8237dc24ab590f5bb4be94bec5e8f1d532/altair-6.3.0-py3-none-any.whl",
+        "depends": [
+          {"name": "jinja2", "specs": []},
+          {"name": "jsonschema", "specs": [[">=", "3.0"]]},
+          {"name": "narwhals", "specs": [[">=", "2.4.0"]]},
+          {"name": "packaging", "specs": []}
+        ],
+        "imports": [
+          "altair"
         ]
       }
     },
@@ -1026,12 +1042,28 @@
       "libsass": {
         "name": "libsass",
         "version": "0.23.0",
-        "filename": "libsass-0.23.0-cp312-abi3-pyodide_2024_0_wasm32.whl",
+        "filename": "libsass-0.23.0-cp314-abi3-pyemscripten_2026_0_wasm32.whl",
         "sha256": null,
         "url": null,
         "depends": [],
         "imports": [
           "libsass"
+        ]
+      },
+      "altair": {
+        "name": "altair",
+        "version": "6.3.0",
+        "filename": "altair-6.3.0-py3-none-any.whl",
+        "sha256": "7defb6ca730676dfc99a299768e2769f51585fcb3dc960ea71aacc368929d65e",
+        "url": "https://files.pythonhosted.org/packages/ca/b9/10a8bb13a0462e0bc4e02c0b7b8237dc24ab590f5bb4be94bec5e8f1d532/altair-6.3.0-py3-none-any.whl",
+        "depends": [
+          {"name": "jinja2", "specs": []},
+          {"name": "jsonschema", "specs": [[">=", "3.0"]]},
+          {"name": "narwhals", "specs": [[">=", "2.4.0"]]},
+          {"name": "packaging", "specs": []}
+        ],
+        "imports": [
+          "altair"
         ]
       }
     },
@@ -1543,12 +1575,28 @@
       "libsass": {
         "name": "libsass",
         "version": "0.23.0",
-        "filename": "libsass-0.23.0-cp312-abi3-pyodide_2024_0_wasm32.whl",
+        "filename": "libsass-0.23.0-cp314-abi3-pyemscripten_2026_0_wasm32.whl",
         "sha256": null,
         "url": null,
         "depends": [],
         "imports": [
           "libsass"
+        ]
+      },
+      "altair": {
+        "name": "altair",
+        "version": "6.3.0",
+        "filename": "altair-6.3.0-py3-none-any.whl",
+        "sha256": "7defb6ca730676dfc99a299768e2769f51585fcb3dc960ea71aacc368929d65e",
+        "url": "https://files.pythonhosted.org/packages/ca/b9/10a8bb13a0462e0bc4e02c0b7b8237dc24ab590f5bb4be94bec5e8f1d532/altair-6.3.0-py3-none-any.whl",
+        "depends": [
+          {"name": "jinja2", "specs": []},
+          {"name": "jsonschema", "specs": [[">=", "3.0"]]},
+          {"name": "narwhals", "specs": [[">=", "2.4.0"]]},
+          {"name": "packaging", "specs": []}
+        ],
+        "imports": [
+          "altair"
         ]
       }
     },
@@ -2060,12 +2108,28 @@
       "libsass": {
         "name": "libsass",
         "version": "0.23.0",
-        "filename": "libsass-0.23.0-cp312-abi3-pyodide_2024_0_wasm32.whl",
+        "filename": "libsass-0.23.0-cp314-abi3-pyemscripten_2026_0_wasm32.whl",
         "sha256": null,
         "url": null,
         "depends": [],
         "imports": [
           "libsass"
+        ]
+      },
+      "altair": {
+        "name": "altair",
+        "version": "6.3.0",
+        "filename": "altair-6.3.0-py3-none-any.whl",
+        "sha256": "7defb6ca730676dfc99a299768e2769f51585fcb3dc960ea71aacc368929d65e",
+        "url": "https://files.pythonhosted.org/packages/ca/b9/10a8bb13a0462e0bc4e02c0b7b8237dc24ab590f5bb4be94bec5e8f1d532/altair-6.3.0-py3-none-any.whl",
+        "depends": [
+          {"name": "jinja2", "specs": []},
+          {"name": "jsonschema", "specs": [[">=", "3.0"]]},
+          {"name": "narwhals", "specs": [[">=", "2.4.0"]]},
+          {"name": "packaging", "specs": []}
+        ],
+        "imports": [
+          "altair"
         ]
       }
     },
@@ -2562,12 +2626,28 @@
       "libsass": {
         "name": "libsass",
         "version": "0.23.0",
-        "filename": "libsass-0.23.0-cp312-abi3-pyodide_2024_0_wasm32.whl",
+        "filename": "libsass-0.23.0-cp314-abi3-pyemscripten_2026_0_wasm32.whl",
         "sha256": null,
         "url": null,
         "depends": [],
         "imports": [
           "libsass"
+        ]
+      },
+      "altair": {
+        "name": "altair",
+        "version": "6.3.0",
+        "filename": "altair-6.3.0-py3-none-any.whl",
+        "sha256": "7defb6ca730676dfc99a299768e2769f51585fcb3dc960ea71aacc368929d65e",
+        "url": "https://files.pythonhosted.org/packages/ca/b9/10a8bb13a0462e0bc4e02c0b7b8237dc24ab590f5bb4be94bec5e8f1d532/altair-6.3.0-py3-none-any.whl",
+        "depends": [
+          {"name": "jinja2", "specs": []},
+          {"name": "jsonschema", "specs": [[">=", "3.0"]]},
+          {"name": "narwhals", "specs": [[">=", "2.4.0"]]},
+          {"name": "packaging", "specs": []}
+        ],
+        "imports": [
+          "altair"
         ]
       }
     }
