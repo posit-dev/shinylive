@@ -69,6 +69,9 @@ export async function initPyodide({
     const versionedLock = pyodideLockUrl(baseUrl, shinyMinor);
     if (await assetExists(versionedLock)) lockFileURL = versionedLock;
   }
+  // Pyodide 314 resolves package files against the lock's URL with new URL(),
+  // so the lock URL must be absolute; baseUrl is only a path.
+  lockFileURL = new URL(lockFileURL, globalThis.location.href).href;
 
   const pyodideProxy = await loadPyodideProxy(
     { type: proxyType, indexURL: baseUrl, lockFileURL },
