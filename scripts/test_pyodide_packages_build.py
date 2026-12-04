@@ -122,6 +122,33 @@ def test_unlisted_packages_are_removed(tmp_path: Path) -> None:
     ]
 
 
+def test_files_listed_by_any_shiny_lock_are_kept(tmp_path: Path) -> None:
+    # Each bundled shiny minor has its own lock. A wheel only an older minor's lock
+    # lists must stay. pyodide-lock.orig.json lists the replaced stock wheels, which
+    # must still go.
+    for name in ["shiny-1.9.0.whl", "shiny-1.8.0.whl", "stock-1.0.whl"]:
+        (tmp_path / name).touch()
+    (tmp_path / "pyodide-lock.json").write_text(
+        json.dumps(_lock_listing("shiny-1.9.0.whl"))
+    )
+    (tmp_path / "pyodide-lock-shiny-1.9.json").write_text(
+        json.dumps(_lock_listing("shiny-1.9.0.whl"))
+    )
+    (tmp_path / "pyodide-lock-shiny-1.8.json").write_text(
+        json.dumps(_lock_listing("shiny-1.8.0.whl"))
+    )
+    (tmp_path / "pyodide-lock.orig.json").write_text(
+        json.dumps(_lock_listing("stock-1.0.whl"))
+    )
+
+    pyodide_packages.prune_unlisted_packages(tmp_path)
+
+    assert sorted(f.name for f in tmp_path.glob("*.whl")) == [
+        "shiny-1.8.0.whl",
+        "shiny-1.9.0.whl",
+    ]
+
+
 def test_build_dir_is_never_pruned(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

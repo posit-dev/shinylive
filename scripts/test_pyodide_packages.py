@@ -136,6 +136,9 @@ class PyodideLockTest(unittest.TestCase):
             mock.patch.object(pp, "orig_pyodide_lock", return_value=stock),
             mock.patch.object(pp, "load_lock", side_effect=lambda: self.locks),
             mock.patch.object(pp, "bundled_python_minors", return_value=minors),
+            # The wheels are not on disk here; test_pyodide_packages_build.py
+            # covers that check.
+            mock.patch.object(pp, "_check_listed_files_exist"),
         ):
             patch.start()
             self.addCleanup(patch.stop)
