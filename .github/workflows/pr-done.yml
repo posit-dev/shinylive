@@ -1,0 +1,35 @@
+# One check that a ruleset on `main` can require.
+#
+# The PR checks are spread over several workflows (build.yml, test-apps.yml,
+# test-loader.yml), and test-apps.yml runs as a matrix of shards whose job
+# names change with the matrix. A job can only `needs:` jobs in its own
+# workflow, so no single job there can wait on all of them. Instead, this job
+# runs on every PR, waits for every other check run on the head commit, and
+# passes only if each one ended as `success` or `skipped`. It fails as soon as
+# one fails, is cancelled or times out. New workflows are covered without
+# editing this file.
+#
+# If you re-run a failed job by hand, re-run this one too: it has already
+# failed.
+name: pr-done
+
+on:
+  pull_request:
+
+permissions:
+  checks: read
+
+jobs:
+  pr-done:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: poseidon/wait-for-status-checks@v0.7.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          # Nothing can pass before the slowest workflow ends: the fastest
+          # recent build.yml run on a PR took 6 minutes, so wait that long
+          # before the first check. This also gives the other workflows' check runs
+          # time to show up, since they can start a few seconds after this one.
+          delay: 360s
+          interval: 20s
+          timeout: 1800s
