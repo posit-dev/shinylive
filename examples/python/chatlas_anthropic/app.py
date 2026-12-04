@@ -52,7 +52,10 @@ with ui.sidebar():
 
 chat = Chat(id="chat", history=False)
 chat.ui(
-    greeting="Enter your Anthropic API key in the sidebar, then ask me anything.",
+    greeting=(
+        "Enter your Anthropic API key in the sidebar, then ask me anything. "
+        "No key? Try the Echo chat example to see how the chat works."
+    ),
     drawer=False,
     show_history=False,
 )
