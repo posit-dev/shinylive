@@ -5,7 +5,8 @@ Python: the bundled shiny is in pyodide/pyodide-lock.json, and each shiny in
 `python_releases` is in pyodide-<pyodide>/pyodide-lock-shiny-<minor>.json. For
 each lock: its shiny entry is the listed exact version, every dependency it
 names is in it, and every wheel it names is on disk (apart from the test
-tarballs the build excludes). R, checked when run with --r: every
+tarballs the build excludes, and the stock Pyodide packages a release lock
+names by their CDN URL). R, checked when run with --r: every
 bundled minor has both image files under webr/shiny-<minor>/, and the default
 image files exist in webr/.
 
@@ -64,6 +65,10 @@ def _check_lock(name: str, path: Path, exact: str, python: str | None) -> list[s
             if _normalize(dep) not in names:
                 problems.append(f"{name}: {pkg['name']} depends on {dep}, which the lock does not list")
         if any(fnmatch(pkg["file_name"], pattern) for pattern in EXCLUDED_FILES):
+            continue
+        # Stock Pyodide packages of an earlier release load from the CDN
+        # (scripts/fetch_shiny_releases.py).
+        if pkg["file_name"].startswith("https://"):
             continue
         if not (path.parent / pkg["file_name"]).exists():
             problems.append(f"{name}: {pkg['file_name']} is not in {path.parent.name}/")

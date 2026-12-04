@@ -21,7 +21,10 @@ shares one Pyodide, and records the minor in `engineShinyMinors`. It runs:
    `pyodide/` and its `pyodide-lock.json`, with no `loaderURL`. A minor from an earlier release
    (`pythonRelease(minor)`) uses `pyodide-<pyodide>/`, its `pyodide-lock-shiny-<minor>.json`,
    and `loaderURL = pyodide-<pyodide>/pyodide.mjs`, if a HEAD request finds that lock
-   (`assetExists`); otherwise it falls back to the bundled setup. See `shinyVersions.md`.
+   (`assetExists`); otherwise it falls back to the bundled setup. In that lock, stock Pyodide
+   packages have an absolute jsDelivr URL as `file_name`, which Pyodide 0.27 resolves with
+   `new URL(file_name, indexURL)`, so they load from the CDN (`pythonPackageVersions.md`). The
+   service worker ignores other origins, so it does not touch those requests. See `shinyVersions.md`.
 2. `initShiny` — only when the app mode needs Shiny (not `editor-terminal`). It does not import
    Shiny; it only calls `ensureOpenChannelListener` and sets `shinyReady: true`. Shiny is imported
    later, by `_start_app`.

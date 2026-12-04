@@ -9,7 +9,9 @@ shinylive-<version>.tar.gz into downloads/ (once), and copies its
 shinylive/pyodide/ files into build/shinylive/pyodide-<pyodide version>/:
 
 - the Pyodide runtime files, shared by every release on that Pyodide;
-- the wheels and archives the release's lock lists;
+- the wheels and archives the release's lock lists, except those that are the
+  same as stock Pyodide's (same file name and sha256): the lock points those at
+  the Pyodide CDN, which keeps the deployed site under GitHub Pages' size limit;
 - the release's lock, as pyodide-lock-shiny-<minor>.json.
 
 Releases on the same Pyodide share one folder. When two releases ship one file
@@ -29,6 +31,7 @@ import sys
 import tarfile
 import tempfile
 import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -37,9 +40,10 @@ VERSIONS = ROOT / "shiny_versions.json"
 DOWNLOADS = ROOT / "downloads"
 BUILD = ROOT / "build" / "shinylive"
 RELEASE_URL = "https://github.com/posit-dev/shinylive/releases/download/{tag}/shinylive-{version}.tar.gz"
+CDN_URL = "https://cdn.jsdelivr.net/pyodide/v{version}/full/"
 # Raise this when the way a folder is built changes, so existing folders are
 # built again.
-STAMP_FORMAT = 1
+STAMP_FORMAT = 2
 # Files Pyodide loads by name rather than through the lock.
 ALWAYS_KEEP = {"python_stdlib.zip"}
 RELEASE_LOCKS = {"pyodide-lock.json", "pyodide-lock.orig.json"}
@@ -106,9 +110,53 @@ def _extract_pyodide(tarball: Path, tag: str, into: Path) -> Path:
     return into / prefix
 
 
+def _download_stock_lock(pyodide_version: str) -> dict[str, Any]:
+    """Stock Pyodide's lock, downloaded into downloads/ once."""
+    dest = DOWNLOADS / f"pyodide-lock-{pyodide_version}.json"
+    if not dest.exists():
+        DOWNLOADS.mkdir(exist_ok=True)
+        url = CDN_URL.format(version=pyodide_version) + "pyodide-lock.json"
+        print(f"Downloading {url}")
+        with urllib.request.urlopen(url, timeout=600) as response:
+            data = response.read()
+        dest.write_bytes(data)
+    return json.loads(dest.read_text())
+
+
+def _has_vendored_libs(wheel: Path) -> bool:
+    """Whether a wheel carries shared libraries in a <name>.libs/ folder.
+    Pyodide 0.27 finds those through the lock's file_name, which must then be
+    a plain file name, not a URL."""
+    if wheel.suffix != ".whl" or not wheel.is_file():
+        return False
+    with zipfile.ZipFile(wheel) as z:
+        return any(n.split("/")[0].endswith(".libs") for n in z.namelist())
+
+
+def point_stock_packages_at_cdn(
+    src: Path, lock: dict[str, Any], stock: dict[str, Any], pyodide_version: str
+) -> None:
+    """Rewrite the file_name of each package that is the same as stock Pyodide's
+    (same file name and sha256) to its URL on the Pyodide CDN, so the site does
+    not host it. Pyodide resolves file_name with new URL(file_name, indexURL),
+    so an absolute URL loads from the CDN. Wheels with vendored shared
+    libraries stay local (see _has_vendored_libs)."""
+    cdn = CDN_URL.format(version=pyodide_version)
+    for name, pkg in lock["packages"].items():
+        theirs = stock["packages"].get(name)
+        if (
+            theirs is not None
+            and theirs["file_name"] == pkg["file_name"]
+            and theirs["sha256"] == pkg["sha256"]
+            and not _has_vendored_libs(src / pkg["file_name"])
+        ):
+            pkg["file_name"] = cdn + pkg["file_name"]
+
+
 def wanted_files(src: Path, lock: dict[str, Any]) -> list[Path]:
     """The files of a release's Pyodide folder that the site needs: everything
-    that is not a package, plus the packages the lock lists."""
+    that is not a package, plus the packages the lock lists by a local name
+    (not a CDN URL)."""
     listed = {pkg["file_name"] for pkg in lock["packages"].values()} | ALWAYS_KEEP
     keep: list[Path] = []
     for path in sorted(p for p in src.rglob("*") if p.is_file()):
@@ -123,7 +171,9 @@ def wanted_files(src: Path, lock: dict[str, Any]) -> list[Path]:
     return keep
 
 
-def copy_release(src: Path, dest: Path, minor: str, release: dict[str, str]) -> None:
+def copy_release(
+    src: Path, dest: Path, minor: str, release: dict[str, str], stock: dict[str, Any]
+) -> None:
     with open(src / "pyodide-lock.json") as f:
         lock = json.load(f)
     found = (lock["info"].get("version"), lock["packages"].get("shiny", {}).get("version"))
@@ -133,6 +183,7 @@ def copy_release(src: Path, dest: Path, minor: str, release: dict[str, str]) -> 
             f"{release['release']} ships Pyodide {found[0]} and shiny {found[1]}, but "
             f"shiny_versions.json says Pyodide {expected[0]} and shiny {expected[1]}"
         )
+    point_stock_packages_at_cdn(src, lock, stock, release["pyodide"])
     # A package built locally (shiny, faicons, ...) can have the same file name
     # in two releases but different bytes. The later release then keeps its
     # copy in a <tag>/ subfolder, and its lock points there.
@@ -179,12 +230,13 @@ def main() -> int:
             continue
         shutil.rmtree(dest, ignore_errors=True)
         dest.mkdir(parents=True)
+        stock = _download_stock_lock(next(iter(minors.values()))["pyodide"])
         for minor, release in minors.items():
             print(f"Copying shiny {release['shiny']} from {release['release']} into {folder}/")
             tarball = _download(release["release"])
             with tempfile.TemporaryDirectory() as tmp:
                 src = _extract_pyodide(tarball, release["release"], Path(tmp))
-                copy_release(src, dest, minor, release)
+                copy_release(src, dest, minor, release, stock)
         stamp_file.write_text(stamp)
     return 0
 

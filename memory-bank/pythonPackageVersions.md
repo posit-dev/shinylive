@@ -1,6 +1,6 @@
 ---
 title: Python Package Versions in Shinylive
-description: Where the Python package versions come from. The bundled shiny (py-shiny main from the packages/ submodule) uses shinylive_requirements.json, shinylive_lock.json, and pyodide-lock.json, built by scripts/pyodide_packages.py; older shiny versions reuse the Pyodide of earlier shinylive releases (python_releases in shiny_versions.json, copied by scripts/fetch_shiny_releases.py into pyodide-<version>/ for the site only). Also covers scripts/check_shiny_bundle.py, update_shiny.yml, how to add a release, and why py-shiny main's docs are not a safe guide when updating example apps.
+description: Where the Python package versions come from. The bundled shiny (py-shiny main from the packages/ submodule) uses shinylive_requirements.json, shinylive_lock.json, and pyodide-lock.json, built by scripts/pyodide_packages.py; older shiny versions reuse the Pyodide of earlier shinylive releases (python_releases in shiny_versions.json, copied by scripts/fetch_shiny_releases.py into pyodide-<version>/ for the site only, with stock Pyodide packages loaded from the jsDelivr CDN to stay under the GitHub Pages 1 GB limit). Also covers scripts/check_shiny_bundle.py, update_shiny.yml, how to add a release, and why py-shiny main's docs are not a safe guide when updating example apps.
 ---
 
 # Python Package Versions in Shinylive
@@ -143,8 +143,20 @@ is the Python (major.minor) of the bundled Pyodide, which `update_shiny_versions
   `shinylive/pyodide/`.
 - It fails if the release's `pyodide-lock.json` has another Pyodide (`info.version`) or shiny than
   the entry says.
-- It copies the runtime files, plus only the `.whl` and `.zip` files the release's lock lists (and
-  their `.metadata`), plus `python_stdlib.zip`. The release's lock is written as
+- It downloads stock Pyodide's lock,
+  `https://cdn.jsdelivr.net/pyodide/v<pyodide>/full/pyodide-lock.json`, into
+  `downloads/pyodide-lock-<pyodide>.json` (once). A package in the release's lock whose
+  `file_name` and `sha256` match stock's entry gets the absolute CDN URL as its `file_name`, and is
+  not copied (nor its `.metadata`). Pyodide 0.27.7 resolves `file_name` with
+  `new URL(file_name, indexURL)`, so it fetches these from jsDelivr (which sends CORS and CORP
+  headers, so the page's COEP `require-corp` allows them).
+- Exception: a stock wheel that carries shared libraries in a `<name>.libs/` folder (fiona, h5py,
+  netcdf4, pyheif, rasterio, shapely) stays local. Pyodide 0.27 searches
+  `<site-packages>/<file_name before the first "-">.libs` for them, which a URL breaks: shapely
+  from the CDN fails with `ImportError: dynamic module does not define module export function`.
+  numpy, pandas, and scipy (with `openblas` from the CDN) load fine from the CDN.
+- It copies the runtime files, plus only the `.whl` and `.zip` files the release's lock lists by a
+  local name (and their `.metadata`), plus `python_stdlib.zip`. The release's lock is written as
   `pyodide-lock-shiny-<minor>.json`; its own `pyodide-lock.json` and `pyodide-lock.orig.json` are
   not copied.
 - Releases in one folder share files. When two releases ship one file name with different bytes
@@ -156,7 +168,9 @@ is the Python (major.minor) of the bundled Pyodide, which `update_shiny_versions
 - Archives in `downloads/` that no listed release uses are deleted. CI caches `downloads/` under a
   key made from the release tags only, so other edits to `shiny_versions.json` reuse the cache.
 
-The Pyodide 0.27.7 folder is about 700 MB. It ends up in both `_shinylive/py` and `_shinylive/r`,
+The Pyodide 0.27.7 folder is about 105 MB (it was 693 MB before stock packages came from the CDN).
+It ends up in both `_shinylive/py` and `_shinylive/r`, which together must stay under the GitHub
+Pages 1 GB limit (now about 1.04 GB of files in all),
 but `make dist` removes `pyodide-[0-9]*` from its copy, so the assets release (and so
 `shinylive export` and Quarto) carries only the bundled shiny.
 
@@ -181,7 +195,8 @@ checks:
 - that each of those locks has the Python that `bundled_python` or the release's `python` names;
 - in each of those locks, that every `depends` name is in the lock (compared after PEP 503
   normalizing, since Pyodide's own lock spells some names with `_` or `.`), and that every file
-  is on disk, except Pyodide's test archives (`*test*.tar`, `*-tests.zip`).
+  is on disk, except Pyodide's test archives (`*test*.tar`, `*-tests.zip`) and CDN URLs
+  (`https://...`).
 
 With `--r` (passed when `R_SHINY_IMAGE_BASE_URL` is set) it also checks the per-minor webR images.
 

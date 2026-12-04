@@ -120,6 +120,13 @@ class CheckPythonTest(unittest.TestCase):
         self.release_lock.write_text(json.dumps(lock))
         self.assertEqual(check_python(self.versions, self.dir), [])
 
+    def test_packages_on_the_cdn_need_not_be_on_disk(self):
+        lock = json.loads(self.release_lock.read_text())
+        url = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/numpy-2.0.2-cp312-cp312-pyodide_2024_0_wasm32.whl"
+        lock["packages"]["numpy"] = {"name": "numpy", "version": "2.0.2", "file_name": url, "depends": []}
+        self.release_lock.write_text(json.dumps(lock))
+        self.assertEqual(check_python(self.versions, self.dir), [])
+
 
 from scripts.check_shiny_bundle import check_r
 
