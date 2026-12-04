@@ -181,7 +181,6 @@ make update_packages_lock
 
 The R versions are available only in a bundle built with `R_SHINY_IMAGE_BASE_URL` set (see the `Makefile`): the build then downloads one webR library image per bundled R shiny minor version. With it empty (the default), the bundle has a single R library image, and every R app runs on it with no version picker.
 
-
 ## File overview
 
 This an overview of some of the important files and directories in this project.
