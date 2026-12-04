@@ -354,7 +354,7 @@ export function Viewer({
       runApp,
       stopApp,
     });
-  }, [proxyHandle.shinyReady]);
+  }, [proxyHandle, devMode, setViewerMethods]);
 
   // Shiny for Python
   React.useEffect(() => {
@@ -425,7 +425,7 @@ export function Viewer({
       runApp,
       stopApp,
     });
-  }, [proxyHandle.shinyReady]);
+  }, [proxyHandle, devMode, setViewerMethods]);
 
   const engineFailed = engineStatus.stage === "failed";
 

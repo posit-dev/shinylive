@@ -30,7 +30,7 @@ import {
   createUri,
   type LanguageServerClient,
 } from "../../../language-server/client";
-import { nameFromSignature, removeFullyQualifiedName } from "./names";
+import { removeFullyQualifiedName } from "./names";
 import { offsetToPosition } from "./positions";
 
 interface SignatureChangeEffect {
@@ -221,7 +221,6 @@ const formatHighlightedParameter = (
   activeParameterDoc: string | MarkupContent | undefined,
 ): Node => {
   let before = label.substring(0, from);
-  const id = nameFromSignature(before);
   const parameter = label.substring(from, to);
   const after = label.substring(to);
 
