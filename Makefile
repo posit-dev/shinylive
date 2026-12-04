@@ -298,8 +298,12 @@ serve-prod-r:
 serve-r:
 	node_modules/.bin/tsx scripts/build.ts --serve --r
 
-# Build the _shinylive directory for deployment of both R and Python sites
-# Each copy drops the packages that none of its Pyodide locks list; build/ keeps them.
+# Build the _shinylive directory for deployment of both R and Python sites.
+# The py/ copy drops the packages that none of its Pyodide locks list; build/
+# keeps them. Each page starts only its own engine, so each copy also drops the
+# other language's files: py/ has no webR, and r/ has no Pyodide or pyright
+# (the Python language server). This keeps the site under the GitHub Pages
+# 1 GB limit.
 _shinylive: $(PYBIN)
 	$(PYBIN)/pip install -r requirements-dev.txt
 	# Start from empty directories, so no file from an earlier build (such as
@@ -308,9 +312,10 @@ _shinylive: $(PYBIN)
 	$(MAKE) buildjs-prod
 	cp -Lr $(SITE_DIR)/. $(SHINYLIVE_DIR)/py
 	. $(PYBIN)/activate && scripts/pyodide_packages.py prune_unlisted_packages $(SHINYLIVE_DIR)/py/shinylive/pyodide
+	rm -rf $(SHINYLIVE_DIR)/py/shinylive/webr
 	$(MAKE) buildjs-prod-r
 	cp -Lr $(SITE_DIR)/. $(SHINYLIVE_DIR)/r
-	. $(PYBIN)/activate && scripts/pyodide_packages.py prune_unlisted_packages $(SHINYLIVE_DIR)/r/shinylive/pyodide
+	rm -rf $(SHINYLIVE_DIR)/r/shinylive/pyodide $(SHINYLIVE_DIR)/r/shinylive/pyodide-[0-9]* $(SHINYLIVE_DIR)/r/shinylive/pyright
 
 # Build htmltools, shiny, and shinywidgets. This target must be run manually after
 # updating the package submodules; it will not run automatically with `make all`
