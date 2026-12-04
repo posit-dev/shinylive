@@ -58,11 +58,15 @@ One subcommand per Makefile target. All run inside `venv/` with `requirements-de
   fails if the new lock lists a file that is not on disk (except the `*-tests.zip` archives the
   Makefile never unpacks; keep that skip in sync with the Makefile's `tar --exclude`). The Make
   target depends on `retrieve_packages`, so lockfile wheels are there first.
-- `prune_unlisted_wheels <dir>` (run by `make _shinylive` and `make dist`) — deletes every `.whl`
-  in a *copy* of the Pyodide directory (and its `.whl.metadata`) that the copy's
-  `pyodide-lock.json` does not list: older versions from earlier lock files, and Pyodide's copies
-  of packages the lockfile replaces. Wheels Pyodide lists, such as `numpy_tests`, stay. It refuses
-  to run on `build/shinylive/pyodide/`, which keeps every wheel, so dropping a replacement from
+- `prune_unlisted_packages <dir>` (run by `make _shinylive` and `make dist`) — deletes every
+  `.whl` and `.zip` in a *copy* of the Pyodide directory (and a wheel's `.whl.metadata`) that the
+  copy's `pyodide-lock.json` does not list: older versions from earlier lock files, Pyodide's
+  copies of packages the lockfile replaces, and shared libraries Pyodide's tarball carries but its
+  lock no longer names (an older `libopenblas`, `libopenssl`, test libraries). Pyodide only fetches
+  a shared library when a loaded package lists it in `depends`, by the lock's `file_name`, so
+  nothing can load these. Files Pyodide lists, such as `numpy_tests`, stay, and so does
+  `python_stdlib.zip`, which Pyodide loads by name. It refuses to run on `build/shinylive/pyodide/`,
+  which keeps every file, so dropping a replacement from
   `shinylive_requirements.json` brings Pyodide's own wheel back without a clean build. `make dist`
   copies `build/` to prune it, rather than tarring `build/` through a symlink. `make test-scripts`
   tests this pruning and `orig_pyodide_lock()`.

@@ -69,9 +69,9 @@ Usage:
     Modifies pyodide's package-lock.json to include Shiny-related packages. Modifies
     {os.path.relpath(pyodide_lock_json_file)}
 
-  pyodide_packages.py prune_unlisted_wheels <dir>
-    Deletes the wheels in <dir>, a copy of the Pyodide directory, that its
-    pyodide-lock.json does not list.
+  pyodide_packages.py prune_unlisted_packages <dir>
+    Deletes the wheels and zip archives in <dir>, a copy of the Pyodide directory,
+    that its pyodide-lock.json does not list.
 """
 
 # Packages that shouldn't be listed in "depends" in Pyodide's pyodide-lock.json file.
@@ -670,13 +670,20 @@ def update_pyodide_pyodide_lock_json():
         json.dump(pyodide_packages, f)
 
 
-def prune_unlisted_wheels(target_pyodide_dir: Path) -> None:
+# Pyodide loads this archive by name, not through pyodide-lock.json.
+PYODIDE_STDLIB_ZIP = "python_stdlib.zip"
+
+
+def prune_unlisted_packages(target_pyodide_dir: Path) -> None:
     """
-    Delete the wheels in a copy of the Pyodide directory that its pyodide-lock.json
-    does not list, so they are not shipped. These are older versions of packages from
-    earlier lock files, and Pyodide's own copies of packages that shinylive_lock.json
-    replaces. Wheels that Pyodide lists, including its test wheels such as
-    numpy_tests, stay.
+    Delete the wheels and zip archives in a copy of the Pyodide directory that its
+    pyodide-lock.json does not list, so they are not shipped. Pyodide only fetches
+    files the lock lists, so nothing can load them. They are older versions of
+    packages from earlier lock files, Pyodide's own copies of packages that
+    shinylive_lock.json replaces, and shared libraries that Pyodide's tarball carries
+    but its lock no longer names (such as an older libopenblas). Files that Pyodide
+    lists, including its test wheels such as numpy_tests, stay, and so does
+    python_stdlib.zip.
 
     Run this on a copy (the Makefile's `_shinylive` and `dist`), never on
     build/shinylive/pyodide: Pyodide's replaced wheels must stay there in case the
@@ -687,16 +694,20 @@ def prune_unlisted_wheels(target_pyodide_dir: Path) -> None:
     with open(target_pyodide_dir / "pyodide-lock.json") as f:
         lock = cast(PyodidePackagesFile, json.load(f))
     listed = {pkg["file_name"] for pkg in lock["packages"].values()}
+    listed.add(PYODIDE_STDLIB_ZIP)
     unlisted = sorted(
-        f for f in target_pyodide_dir.glob("*.whl") if f.name not in listed
+        f
+        for pattern in ["*.whl", "*.zip"]
+        for f in target_pyodide_dir.glob(pattern)
+        if f.name not in listed
     )
     if unlisted:
-        print(f"Removing wheels that {target_pyodide_dir}/pyodide-lock.json does not list:")
-    for wheel in unlisted:
-        print(f"  {wheel.name}")
-        wheel.unlink()
+        print(f"Removing files that {target_pyodide_dir}/pyodide-lock.json does not list:")
+    for package in unlisted:
+        print(f"  {package.name}")
+        package.unlink()
         # Pyodide ships each wheel's metadata next to it, as `<wheel>.metadata`.
-        wheel.with_name(wheel.name + ".metadata").unlink(missing_ok=True)
+        package.with_name(package.name + ".metadata").unlink(missing_ok=True)
 
 
 def _check_listed_files_exist(pyodide_packages: PyodidePackagesFile) -> None:
@@ -900,8 +911,8 @@ if __name__ == "__main__":
     elif sys.argv[1] == "update_pyodide_lock_json":
         update_pyodide_pyodide_lock_json()
 
-    elif sys.argv[1] == "prune_unlisted_wheels" and len(sys.argv) == 3:
-        prune_unlisted_wheels(Path(sys.argv[2]))
+    elif sys.argv[1] == "prune_unlisted_packages" and len(sys.argv) == 3:
+        prune_unlisted_packages(Path(sys.argv[2]))
 
     else:
         print(usage_info)
