@@ -125,6 +125,17 @@ def test_regularization(page: Page) -> None:
         playwright_expect(plot.loc_img).not_to_have_attribute("src", src or "")
 
 
+def test_plotly(page: Page) -> None:
+    app = open_example(page, "py", "Plotly")
+
+    # shinywidgets outputs are ipywidgets, not Shiny outputs, so they have no
+    # controller -- assert on what plotly renders instead.
+    for output_id in ("plot1", "plot2"):
+        plot = app.locator(f"#{output_id}.shiny-ipywidget-output")
+        playwright_expect(plot.locator(".js-plotly-plot")).to_be_visible()
+        playwright_expect(plot.locator("g.bars")).to_be_visible()
+
+
 def test_single_cell_atlas(page: Page) -> None:
     app = open_example(page, "py", "Single-cell atlas")
     n_selected = controller.OutputText(app, "n_selected")
@@ -160,14 +171,18 @@ def test_les_miserables_network(page: Page) -> None:
 def test_terrain_explorer(page: Page) -> None:
     app = open_example(page, "py", "Terrain explorer")
     camera = controller.OutputCode(app, "camera_out")
+    picked = controller.OutputCode(app, "picked")
     home = "16.0\n-18.0\n14.0"
+    nothing_picked = "None (click the terrain)"
 
     playwright_expect(app.locator("#terrain canvas").first).to_be_visible()
     camera.expect_value(home)
+    picked.expect_value(nothing_picked)
 
     # The buttons move the k3d camera from Python; the camera() accessor reads
-    # the new position back from the browser.
+    # the new position back from the browser. Flying to a point also picks it.
     controller.InputActionButton(app, "peak").click()
+    picked.expect_value(re.compile(r"^elevation: \d+ m\nrow, col: \d+, \d+$"))
     wait_until(
         page,
         lambda: camera.loc.inner_text() != home,
@@ -176,6 +191,7 @@ def test_terrain_explorer(page: Page) -> None:
 
     controller.InputActionButton(app, "home").click()
     camera.expect_value(home)
+    picked.expect_value(nothing_picked)
 
 
 def test_multiple_source_files(page: Page) -> None:

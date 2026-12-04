@@ -11,6 +11,7 @@
         "apps": [
           "cpuinfo",
           "regularization",
+          "plotly",
           "single_cell_atlas",
           "les_miserables_network",
           "terrain_explorer",
