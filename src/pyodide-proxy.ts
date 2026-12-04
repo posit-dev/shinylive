@@ -115,13 +115,31 @@ export interface PyodideProxy {
 
 export interface LoadPyodideConfig {
   indexURL: string;
-  // Default: `${indexURL}/pyodide-lock.json`. The per-version locks live
-  // next to it as pyodide-lock-shiny-<minor>.json.
+  // Default: `${indexURL}/pyodide-lock.json`. The Pyodide of an earlier release
+  // has one lock per shiny minor, pyodide-lock-shiny-<minor>.json.
   lockFileURL?: string;
+  // The pyodide.mjs that matches indexURL, when indexURL is not the bundled
+  // Pyodide: a loader only starts the runtime of its own version.
+  loaderURL?: string;
   fullStdLib?: boolean;
   stdin?: () => string;
   stdout?: (text: string) => void;
   stderr?: (text: string) => void;
+}
+
+/**
+ * Start Pyodide with the loader that matches `config.indexURL`: the bundled
+ * one, or the `pyodide.mjs` at `config.loaderURL`.
+ */
+export async function loadPyodideFrom({
+  loaderURL,
+  ...config
+}: LoadPyodideConfig): Promise<Pyodide> {
+  if (!loaderURL) return await loadPyodide(config);
+  const loader = (await import(loaderURL)) as {
+    loadPyodide: typeof loadPyodide;
+  };
+  return await loader.loadPyodide(config);
 }
 
 // =============================================================================
@@ -198,7 +216,7 @@ class NormalPyodideProxy implements PyodideProxy {
   ) {}
 
   async init(config: LoadPyodideConfig) {
-    this.pyodide = await loadPyodide(config);
+    this.pyodide = await loadPyodideFrom(config);
 
     this.pyUtils = await setupPythonEnv(this.pyodide, this.callJS);
   }

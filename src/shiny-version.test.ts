@@ -8,6 +8,7 @@ import {
   newestBundled,
   parseDescriptionEntry,
   parseRequirementsLine,
+  pythonRelease,
   resolveShinyVersion,
   shinyVersionMessage,
   type AvailableVersions,
@@ -359,5 +360,19 @@ describe("a dev build listed under the minor it leads up to", () => {
     ["shiny>=1.8,<1.10", "1.9.0"],
   ])("%s runs %s", (line, exact) => {
     expect(resolve(line)).toBe(exact);
+  });
+});
+
+describe("pythonRelease()", () => {
+  test("names the release whose Pyodide runs an older minor", () => {
+    expect(pythonRelease("1.9")).toEqual({
+      release: "v0.10.16",
+      shiny: "1.9.0",
+      pyodide: "0.27.7",
+    });
+  });
+
+  test("is null for a minor no release lists", () => {
+    expect(pythonRelease("0.1")).toBeNull();
   });
 });
