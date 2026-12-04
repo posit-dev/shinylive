@@ -32,7 +32,9 @@ function normalizeName(name: string): string {
 
 // `shiny`, `shiny[theme]`, `shiny [a, b]`, followed by whatever is left.
 const REQ_NAME = /^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(\[[^\]]*\])?\s*(.*)$/;
-const CLAUSE = /^(===|==|~=|!=|>=|<=|>|<)\s*([0-9]+(?:\.[0-9]+)*(?:\.\*)?)$/;
+// A version may end in `.*`, or in `.devN` for a py-shiny dev build.
+const CLAUSE =
+  /^(===|==|~=|!=|>=|<=|>|<)\s*([0-9]+(?:\.[0-9]+)*(?:\.\*|\.dev[0-9]+)?)$/;
 
 function parseClauses(text: string): Clause[] | null {
   let rest = text.trim();
@@ -145,11 +147,15 @@ export function bundledShinyVersions(engine: Engine): AvailableVersions {
   return (shinyVersionsJson as Record<Engine, AvailableVersions>)[engine];
 }
 
+// The numeric components, stopping at the first that is not a number, so a
+// dev version such as 1.9.1.dev30 compares as 1.9.1.
 function parts(version: string): number[] {
-  return version
-    .split(".")
-    .filter((p) => p !== "*")
-    .map((p) => parseInt(p, 10));
+  const out: number[] = [];
+  for (const p of version.split(".")) {
+    if (!/^\d+$/.test(p)) break;
+    out.push(parseInt(p, 10));
+  }
+  return out;
 }
 
 // Compare two dotted versions numerically, padding the shorter with zeros.
@@ -164,10 +170,13 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-// "1.6.3" -> "1.6", "1.6" -> "1.6", "1.6.*" -> "1.6", "2" -> "2.0"
+// "1.6.3" -> "1.6", "1.6" -> "1.6", "1.6.*" -> "1.6", "2" -> "2.0". A py-shiny
+// dev build leads up to the next minor, which is where shiny_versions.json lists
+// it: "1.9.1.dev30" -> "1.10".
 export function minorOf(version: string): string {
   const p = parts(version);
-  return `${p[0] ?? 0}.${p[1] ?? 0}`;
+  const minor = (p[1] ?? 0) + (version.includes(".dev") ? 1 : 0);
+  return `${p[0] ?? 0}.${minor}`;
 }
 
 type Bundled = { minor: string; exact: string };
@@ -182,7 +191,14 @@ export function newestBundled(available: AvailableVersions): Bundled {
   return sortedNewestFirst(available)[0];
 }
 
-function satisfies(exact: string, clause: Clause): boolean {
+// A dev build (1.9.1.dev30) is listed under the minor it leads up to (1.10),
+// and range clauses treat it as that release (1.10.0).
+function matchVersion(b: Bundled): string {
+  return b.exact.includes(".dev") ? `${b.minor}.0` : b.exact;
+}
+
+function satisfies(b: Bundled, clause: Clause): boolean {
+  const exact = matchVersion(b);
   const c = compareVersions(exact, clause.version);
   switch (clause.op) {
     case "==":
@@ -262,9 +278,7 @@ export function resolveShinyVersion(
     );
   }
 
-  const hit = bundled.find((b) =>
-    spec.clauses.every((c) => satisfies(b.exact, c)),
-  );
+  const hit = bundled.find((b) => spec.clauses.every((c) => satisfies(b, c)));
   if (hit) return clean(hit, requested, null);
 
   // Nothing fits. Below the window (an upper bound under the oldest) takes the

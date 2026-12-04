@@ -33,7 +33,6 @@ def export_app(
     *,
     engine: str = "python",
     title: str | None = None,
-    shiny_minor: str | None = None,
 ) -> Path:
     """Write a static export of `files` to `dest`, and return `dest`.
 
@@ -68,41 +67,24 @@ def export_app(
         EXPORT_TEMPLATE_DIR / "edit" / "index.html", dest / "edit" / "index.html"
     )
 
-    _link_bundle(dest, shiny_minor)
+    _link_bundle(dest)
     (dest / "shinylive-sw.js").symlink_to(BUILD_DIR / "shinylive-sw.js")
 
     return dest
 
 
-def _link_bundle(dest: Path, shiny_minor: str | None) -> None:
-    """Put the shinylive bundle under `dest/shinylive/`.
-
-    Without `shiny_minor`, one symlink to the whole built bundle. With it, the
-    shape `shinylive export` will produce for a pinned app: every file linked,
-    except that the pyodide directory has no per-version locks and
-    `pyodide-lock.json` is a copy of that version's lock. The runtime then has
-    to take its fallback path, which is what the export tests check.
-    """
+def _link_bundle(dest: Path) -> None:
+    """Put the shinylive bundle under `dest/shinylive/` the way `make dist`
+    ships it: every entry linked except the Pyodide folders of earlier
+    releases (`pyodide-<version>/`), which only the site carries. An app pinned
+    to one of those versions then takes the runtime's fallback path."""
     bundle = BUILD_DIR / "shinylive"
-    if shiny_minor is None:
-        (dest / "shinylive").symlink_to(bundle, target_is_directory=True)
-        return
-
     root = dest / "shinylive"
     root.mkdir()
     for entry in bundle.iterdir():
-        if entry.name != "pyodide":
-            (root / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
-    pyodide = root / "pyodide"
-    pyodide.mkdir()
-    for entry in (bundle / "pyodide").iterdir():
-        if entry.name.startswith("pyodide-lock"):
+        if re.fullmatch(r"pyodide-\d.*", entry.name) and entry.is_dir():
             continue
-        (pyodide / entry.name).symlink_to(entry)
-    shutil.copyfile(
-        bundle / "pyodide" / f"pyodide-lock-shiny-{shiny_minor}.json",
-        pyodide / "pyodide-lock.json",
-    )
+        (root / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
 
 
 # Mustache's section tag: the `<title>` is only rendered when a title was given,
@@ -161,6 +143,6 @@ def export_quarto_page(block: str, dest: Path, *, engine: str = "python") -> Pat
     (dest / "index.html").write_text(
         _QUARTO_PAGE.format(engine_class=engine_class, block=escape(block))
     )
-    _link_bundle(dest, None)
+    _link_bundle(dest)
     (dest / "shinylive-sw.js").symlink_to(BUILD_DIR / "shinylive-sw.js")
     return dest

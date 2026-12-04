@@ -44,16 +44,31 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(window(["1.8.0", "1.8.0.1"]), {"1.8": "1.8.0"})
 
 
-class PypiVersionsTest(unittest.TestCase):
-    def test_drops_a_release_only_when_every_file_is_yanked(self):
-        releases = {
-            "1.0.0": [{"yanked": True}, {"yanked": True}],
-            "1.1.0": [{"yanked": True}, {"yanked": False}],
-            "1.2.0": [],
-            "1.3.0": [{"yanked": False}],
-        }
-        with mock.patch.object(usv, "_fetch_json", return_value={"releases": releases}):
-            self.assertEqual(usv.pypi_versions(), ["1.1.0", "1.3.0"])
+class PythonVersionsTest(unittest.TestCase):
+    RELEASES = {
+        "1.9": {"release": "v0.10.16", "shiny": "1.9.0", "pyodide": "0.27.7"},
+        "1.8": {"release": "v0.10.15", "shiny": "1.8.0", "pyodide": "0.27.7"},
+    }
+
+    def test_a_release_is_listed_under_its_minor(self):
+        self.assertEqual(usv.bundled_key("1.10.0"), "1.10")
+        self.assertEqual(usv.bundled_key("1.10.2"), "1.10")
+
+    def test_a_dev_build_is_listed_under_the_next_minor(self):
+        self.assertEqual(usv.bundled_key("1.9.1.dev30"), "1.10")
+        self.assertEqual(usv.bundled_key("1.10.0.dev1"), "1.11")
+
+    def test_releases_plus_the_bundled_shiny_newest_first(self):
+        self.assertEqual(
+            list(usv.python_versions(self.RELEASES, "1.9.1.dev30").items()),
+            [("1.10", "1.9.1.dev30"), ("1.9", "1.9.0"), ("1.8", "1.8.0")],
+        )
+
+    def test_a_bundled_shiny_a_release_also_ships_is_refused(self):
+        # Each shiny version runs on one Pyodide.
+        with self.assertRaises(SystemExit) as raised:
+            usv.python_versions(self.RELEASES, "1.9.0")
+        self.assertIn("v0.10.16", str(raised.exception))
 
 
 class CheckFlagTest(unittest.TestCase):

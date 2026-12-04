@@ -38,6 +38,12 @@ PY_MINORS = VERSIONS["python"]
 NEWEST_PY = next(iter(PY_MINORS.values()))
 OLDEST_PY = list(PY_MINORS.values())[-1]
 
+# Tests that pick, pin or fall back between two Python shiny versions. A build
+# that lists only the bundled py-shiny has nothing to switch to.
+needs_two_python_versions = pytest.mark.skipif(
+    len(PY_MINORS) < 2, reason="shiny_versions.json lists one Python shiny version"
+)
+
 VERSION_APP_PY = """from shiny import App, ui
 import shiny
 
@@ -117,6 +123,7 @@ def test_an_unpinned_python_app_runs_the_newest(page: Page) -> None:
     expect_running_version(page, NEWEST_PY)
 
 
+@needs_two_python_versions
 def test_a_pin_to_an_older_patch_reports_the_patch_it_runs(page: Page) -> None:
     # The oldest minor's exact version with its patch number changed. Every
     # bundled minor has exactly one patch, so this never matches.
@@ -133,6 +140,7 @@ def test_a_pin_outside_the_window_runs_the_closest_and_warns(page: Page) -> None
     assert "shiny 0.1.0 is outside the bundled versions" in terminal_text(page)
 
 
+@needs_two_python_versions
 @pytest.mark.allow_page_errors
 def test_a_missing_lock_falls_back_to_the_newest_with_a_warning(page: Page) -> None:
     oldest_minor = list(PY_MINORS)[-1]
@@ -149,10 +157,13 @@ def test_a_missing_lock_falls_back_to_the_newest_with_a_warning(page: Page) -> N
     expect_only_the_lock_probe_failed(errors, oldest_minor)
 
 
+@needs_two_python_versions
 @pytest.mark.allow_page_errors
-def test_an_export_of_a_pinned_app_runs_that_version_quietly(
+def test_an_export_of_an_app_pinned_to_a_release_version_runs_the_bundled_one(
     page: Page, exported_app: Callable[..., str]
 ) -> None:
+    # An export carries only the bundled shiny; the older versions are the
+    # Pyodide folders of earlier releases, which only the site has.
     oldest_minor = list(PY_MINORS)[-1]
     errors = collect_console_errors(page)
     warnings: list[str] = []
@@ -162,12 +173,15 @@ def test_an_export_of_a_pinned_app_runs_that_version_quietly(
             warnings.append(message.text)
 
     page.on("console", on_console)
-    url = exported_app(
-        py_files(f"shiny=={OLDEST_PY}"), name="pinned", shiny_minor=oldest_minor
-    )
+    url = exported_app(py_files(f"shiny=={OLDEST_PY}"), name="pinned")
     page.goto(url)
-    expect_running_version(page, OLDEST_PY)
-    assert warnings == []
+    expect_running_version(page, NEWEST_PY)
+    wait_until(
+        page,
+        lambda: warnings
+        == [f"[shinylive] requested shiny {OLDEST_PY}, running {NEWEST_PY}"],
+        "the fallback warning",
+    )
     expect_only_the_lock_probe_failed(errors, oldest_minor)
 
 
@@ -180,6 +194,7 @@ REQUIREMENTS_TAB = (
 RERUN_BUTTON = '.shinylive-editor button[aria-label^="Re-run app"]'
 
 
+@needs_two_python_versions
 def test_the_picker_switches_the_version_and_writes_the_pin(page: Page) -> None:
     page.goto(app_url_for_files("py", py_files(None)))
     expect_running_version(page, NEWEST_PY)
@@ -225,6 +240,7 @@ def hash_files(url: str) -> dict[str, str]:
     return {f["name"]: f["content"] for f in payload}
 
 
+@needs_two_python_versions
 def test_the_picker_on_the_examples_page_writes_the_pin_to_the_hash(
     page: Page,
 ) -> None:
@@ -263,6 +279,7 @@ def test_an_unpinned_example_after_a_pick_runs_the_newest(page: Page) -> None:
     wait_for_app_rendered(page)
 
 
+@needs_two_python_versions
 @pytest.mark.allow_page_errors
 def test_a_failed_first_load_can_be_retried_from_the_picker(page: Page) -> None:
     # The first load uses pyodide-lock.json. With it unreachable, the engine
@@ -299,6 +316,7 @@ def test_editing_the_pin_and_rerunning_restarts_the_engine(page: Page) -> None:
     expect(page.locator(PICKER)).to_have_value(OLDEST_PY)
 
 
+@needs_two_python_versions
 @pytest.mark.allow_page_errors
 def test_a_failed_restart_can_be_retried_from_the_picker(page: Page) -> None:
     oldest_minor = list(PY_MINORS)[-1]
@@ -375,14 +393,16 @@ QUARTO_BLOCK = """#| standalone: true
 def test_a_quarto_embed_honors_shiny_version_and_has_no_picker(
     page: Page, quarto_page: Callable[..., str]
 ) -> None:
-    oldest_minor = list(PY_MINORS)[-1]
-    page.goto(quarto_page(QUARTO_BLOCK.format(minor=oldest_minor, app=VERSION_APP_PY)))
-    expect_running_version(page, OLDEST_PY)
+    # A Quarto page has only the bundled shiny (the assets release carries one
+    # py-shiny), so the option names the bundled minor.
+    newest_minor = next(iter(PY_MINORS))
+    page.goto(quarto_page(QUARTO_BLOCK.format(minor=newest_minor, app=VERSION_APP_PY)))
+    expect_running_version(page, NEWEST_PY)
     expect(page.locator(".HeaderBar")).to_be_visible()
     expect(page.locator(PICKER)).to_have_count(0)
     page.locator(REQUIREMENTS_TAB).click()
     expect(page.locator(".shinylive-editor .cm-content")).to_contain_text(
-        f"shiny=={OLDEST_PY}"
+        f"shiny=={NEWEST_PY}"
     )
 
 
@@ -406,6 +426,7 @@ def test_an_unquoted_shiny_version_is_rejected(
     )
 
 
+@needs_two_python_versions
 def test_two_apps_on_one_page_share_the_engine_and_show_the_notice(
     page: Page, quarto_page: Callable[..., str]
 ) -> None:
@@ -469,14 +490,14 @@ shiny=={exact}
 def test_a_quarto_shiny_version_beside_a_pin_notes_it_was_ignored(
     page: Page, quarto_page: Callable[..., str]
 ) -> None:
-    newest_minor = next(iter(PY_MINORS))
+    oldest_minor = list(PY_MINORS)[-1]
     block = QUARTO_PINNED_BLOCK.format(
-        minor=newest_minor, app=VERSION_APP_PY, exact=OLDEST_PY
+        minor=oldest_minor, app=VERSION_APP_PY, exact=NEWEST_PY
     )
     page.goto(quarto_page(block, name="quarto-pinned"))
-    expect_running_version(page, OLDEST_PY)
+    expect_running_version(page, NEWEST_PY)
     note = (
-        f'shiny-version "{newest_minor}" ignored: requirements.txt already pins shiny'
+        f'shiny-version "{oldest_minor}" ignored: requirements.txt already pins shiny'
     )
     wait_until(
         page, lambda: note in terminal_text(page), f"no {note!r} in the terminal"
@@ -492,6 +513,7 @@ def replace_pin_and_rerun(page: Page, pin: str) -> None:
     page.locator(RERUN_BUTTON).click()
 
 
+@needs_two_python_versions
 def test_main_thread_pyodide_reloads_onto_a_new_pin(page: Page) -> None:
     # Pyodide on the main thread cannot be terminated. The editor page starts
     # from #code=, so a version change writes the files there and reloads.
@@ -508,6 +530,7 @@ def test_main_thread_pyodide_reloads_onto_a_new_pin(page: Page) -> None:
     assert f"shiny=={OLDEST_PY}" in hash_files(page.url)["requirements.txt"]
 
 
+@needs_two_python_versions
 def test_main_thread_pyodide_on_a_quarto_page_keeps_the_edit(
     page: Page, quarto_page: Callable[..., str]
 ) -> None:

@@ -12,19 +12,33 @@ def write_lock(dir: Path, name: str, packages: dict) -> None:
     (dir / name).write_text(json.dumps({"info": {}, "packages": packages}))
 
 
+def _shiny_lock(dir: Path, name: str, exact: str) -> None:
+    dir.mkdir(parents=True, exist_ok=True)
+    write_lock(dir, name, {
+        "shiny": {"name": "shiny", "version": exact, "file_name": f"shiny-{exact}-py3-none-any.whl", "depends": ["htmltools"]},
+        "htmltools": {"name": "htmltools", "version": "0.7.0", "file_name": "htmltools-0.7.0-py3-none-any.whl", "depends": []},
+    })
+    (dir / f"shiny-{exact}-py3-none-any.whl").write_bytes(b"")
+    (dir / "htmltools-0.7.0-py3-none-any.whl").write_bytes(b"")
+
+
 class CheckPythonTest(unittest.TestCase):
+    # The bundled shiny (1.10, a dev build) is in pyodide/; 1.9 and 1.8 come from
+    # releases on Pyodide 0.27.7.
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
-        self.versions = {"1.8": "1.8.0", "1.7": "1.7.0"}
-        for minor, exact in self.versions.items():
-            write_lock(self.dir, f"pyodide-lock-shiny-{minor}.json", {
-                "shiny": {"name": "shiny", "version": exact, "file_name": f"shiny-{exact}-py3-none-any.whl", "depends": ["htmltools"]},
-                "htmltools": {"name": "htmltools", "version": "0.7.0", "file_name": "htmltools-0.7.0-py3-none-any.whl", "depends": []},
-            })
-            (self.dir / f"shiny-{exact}-py3-none-any.whl").write_bytes(b"")
-        (self.dir / "htmltools-0.7.0-py3-none-any.whl").write_bytes(b"")
-        write_lock(self.dir, "pyodide-lock.json", json.loads((self.dir / "pyodide-lock-shiny-1.8.json").read_text())["packages"])
+        self.versions = {
+            "python": {"1.10": "1.9.1.dev30", "1.9": "1.9.0", "1.8": "1.8.0"},
+            "python_releases": {
+                "1.9": {"release": "v0.10.16", "shiny": "1.9.0", "pyodide": "0.27.7"},
+                "1.8": {"release": "v0.10.15", "shiny": "1.8.0", "pyodide": "0.27.7"},
+            },
+        }
+        _shiny_lock(self.dir / "pyodide", "pyodide-lock.json", "1.9.1.dev30")
+        for minor, exact in [("1.9", "1.9.0"), ("1.8", "1.8.0")]:
+            _shiny_lock(self.dir / "pyodide-0.27.7", f"pyodide-lock-shiny-{minor}.json", exact)
+        self.release_lock = self.dir / "pyodide-0.27.7" / "pyodide-lock-shiny-1.8.json"
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -32,46 +46,64 @@ class CheckPythonTest(unittest.TestCase):
     def test_a_consistent_bundle_has_no_problems(self):
         self.assertEqual(check_python(self.versions, self.dir), [])
 
-    def test_missing_lock(self):
-        (self.dir / "pyodide-lock-shiny-1.7.json").unlink()
-        self.assertEqual(check_python(self.versions, self.dir), ["pyodide-lock-shiny-1.7.json is missing"])
-
-    def test_wrong_shiny_version_in_a_lock(self):
-        self.versions["1.7"] = "1.7.1"
+    def test_missing_release_lock(self):
+        self.release_lock.unlink()
         self.assertEqual(
             check_python(self.versions, self.dir),
-            ["pyodide-lock-shiny-1.7.json: shiny is 1.7.0, shiny_versions.json says 1.7.1"],
+            ["pyodide-0.27.7/pyodide-lock-shiny-1.8.json is missing"],
+        )
+
+    def test_wrong_shiny_version_in_a_release_lock(self):
+        self.versions["python_releases"]["1.8"]["shiny"] = "1.8.1"
+        self.assertEqual(
+            check_python(self.versions, self.dir),
+            ["pyodide-0.27.7/pyodide-lock-shiny-1.8.json: shiny is 1.8.0, shiny_versions.json says 1.8.1"],
+        )
+
+    def test_wrong_bundled_shiny(self):
+        self.versions["python"]["1.10"] = "1.9.1.dev31"
+        self.assertEqual(
+            check_python(self.versions, self.dir),
+            ["pyodide/pyodide-lock.json: shiny is 1.9.1.dev30, shiny_versions.json says 1.9.1.dev31"],
+        )
+
+    def test_exactly_one_bundled_shiny(self):
+        self.versions["python"]["1.11"] = "1.11.0"
+        self.assertEqual(
+            check_python(self.versions, self.dir),
+            ["shiny_versions.json should list one bundled Python shiny, not ['1.10', '1.11']"],
         )
 
     def test_missing_wheel(self):
-        (self.dir / "htmltools-0.7.0-py3-none-any.whl").unlink()
+        (self.dir / "pyodide-0.27.7" / "htmltools-0.7.0-py3-none-any.whl").unlink()
         problems = check_python(self.versions, self.dir)
-        self.assertIn("pyodide-lock-shiny-1.8.json: htmltools-0.7.0-py3-none-any.whl is not in the pyodide directory", problems)
+        self.assertIn(
+            "pyodide-0.27.7/pyodide-lock-shiny-1.8.json: htmltools-0.7.0-py3-none-any.whl is not in pyodide-0.27.7/",
+            problems,
+        )
 
     def test_unresolved_dependency(self):
-        lock = json.loads((self.dir / "pyodide-lock-shiny-1.8.json").read_text())
+        lock = json.loads(self.release_lock.read_text())
         lock["packages"]["shiny"]["depends"].append("ghost")
-        (self.dir / "pyodide-lock-shiny-1.8.json").write_text(json.dumps(lock))
-        self.assertIn("pyodide-lock-shiny-1.8.json: shiny depends on ghost, which the lock does not list", check_python(self.versions, self.dir))
+        self.release_lock.write_text(json.dumps(lock))
+        self.assertIn(
+            "pyodide-0.27.7/pyodide-lock-shiny-1.8.json: shiny depends on ghost, which the lock does not list",
+            check_python(self.versions, self.dir),
+        )
 
-    def test_default_lock_must_be_the_newest(self):
-        write_lock(self.dir, "pyodide-lock.json", json.loads((self.dir / "pyodide-lock-shiny-1.7.json").read_text())["packages"])
-        self.assertIn("pyodide-lock.json: shiny is 1.7.0, but the newest bundled version is 1.8.0", check_python(self.versions, self.dir))
-
-    def test_test_tarballs_the_build_excludes_need_not_be_on_disk(self):
-        lock = json.loads((self.dir / "pyodide-lock-shiny-1.8.json").read_text())
-        lock["packages"]["htmltools-tests"] = {"name": "htmltools-tests", "version": "0.7.0", "file_name": "htmltools-tests.tar", "depends": ["htmltools"]}
-        # Pyodide 314 ships its test archives as `<name>-tests.zip`.
-        lock["packages"]["shiny-tests"] = {"name": "shiny-tests", "version": "1.8.0", "file_name": "shiny-tests.zip", "depends": ["shiny"]}
-        (self.dir / "pyodide-lock-shiny-1.8.json").write_text(json.dumps(lock))
+    def test_dependency_names_match_after_normalizing(self):
+        # Pyodide's lock says pydantic_core; its key is pydantic-core.
+        lock = json.loads(self.release_lock.read_text())
+        lock["packages"]["shiny"]["depends"].append("Pydantic_Core")
+        lock["packages"]["pydantic-core"] = {"name": "pydantic_core", "version": "2.0", "file_name": "pydantic_core-tests.zip", "depends": []}
+        self.release_lock.write_text(json.dumps(lock))
         self.assertEqual(check_python(self.versions, self.dir), [])
 
-    def test_a_lock_for_a_minor_outside_the_window(self):
-        write_lock(self.dir, "pyodide-lock-shiny-1.3.json", {})
-        self.assertEqual(
-            check_python(self.versions, self.dir),
-            ["pyodide-lock-shiny-1.3.json: 1.3 is not in shiny_versions.json"],
-        )
+    def test_test_tarballs_the_build_excludes_need_not_be_on_disk(self):
+        lock = json.loads(self.release_lock.read_text())
+        lock["packages"]["htmltools-tests"] = {"name": "htmltools-tests", "version": "0.7.0", "file_name": "htmltools-tests.tar", "depends": ["htmltools"]}
+        self.release_lock.write_text(json.dumps(lock))
+        self.assertEqual(check_python(self.versions, self.dir), [])
 
 
 from scripts.check_shiny_bundle import check_r
