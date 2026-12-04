@@ -41,7 +41,7 @@ def nearest_grid_cell(x: float, y: float) -> tuple[int, int]:
 clicked = reactive.value(None)
 
 ui.page_opts(title="Jacksboro Fault terrain", fillable=True)
-with ui.layout_columns():
+with ui.layout_columns(fill=False):
     ui.input_action_button("home", "Home")
     ui.input_action_button("peak", "Fly to highest point")
     ui.input_action_button("valley", "Fly to lowest point")
