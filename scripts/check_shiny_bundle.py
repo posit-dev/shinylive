@@ -29,6 +29,10 @@ BUILD = ROOT / "build" / "shinylive"
 # design.
 EXCLUDED_FILES = ("*test*.tar", "*-tests.zip")
 
+# Where a release lock points its stock Pyodide packages; keep in sync with
+# CDN_URL in scripts/fetch_shiny_releases.py.
+CDN_URL = "https://cdn.jsdelivr.net/pyodide/v{version}/full/"
+
 
 def _normalize(name: str) -> str:
     # PEP 503. Pyodide's own lock spells some dependencies with underscores or
@@ -42,10 +46,12 @@ def _load(path: Path) -> dict:
         return json.load(f)
 
 
-def _check_lock(name: str, path: Path, exact: str, python: str | None) -> list[str]:
+def _check_lock(
+    name: str, path: Path, exact: str, python: str | None, cdn: str | None = None
+) -> list[str]:
     """The lock exists, its Python is `python` (major.minor), its shiny is
     `exact`, every dependency it names is in it, and every file it names is
-    next to it."""
+    next to it or, when `cdn` is given, under that URL."""
     if not path.exists():
         return [f"{name} is missing"]
     problems: list[str] = []
@@ -68,7 +74,10 @@ def _check_lock(name: str, path: Path, exact: str, python: str | None) -> list[s
             continue
         # Stock Pyodide packages of an earlier release load from the CDN
         # (scripts/fetch_shiny_releases.py).
-        if pkg["file_name"].startswith("https://"):
+        if cdn is not None and pkg["file_name"].startswith(cdn):
+            continue
+        if "://" in pkg["file_name"]:
+            problems.append(f"{name}: {pkg['file_name']} is not under {cdn or 'this folder'}")
             continue
         if not (path.parent / pkg["file_name"]).exists():
             problems.append(f"{name}: {pkg['file_name']} is not in {path.parent.name}/")
@@ -91,7 +100,13 @@ def check_python(versions: dict, build_dir: Path) -> list[str]:
     for minor, release in releases.items():
         folder = f"pyodide-{release['pyodide']}"
         name = f"pyodide-lock-shiny-{minor}.json"
-        problems += _check_lock(f"{folder}/{name}", build_dir / folder / name, release["shiny"], release.get("python"))
+        problems += _check_lock(
+            f"{folder}/{name}",
+            build_dir / folder / name,
+            release["shiny"],
+            release.get("python"),
+            CDN_URL.format(version=release["pyodide"]),
+        )
     return problems
 
 

@@ -127,6 +127,27 @@ class CheckPythonTest(unittest.TestCase):
         self.release_lock.write_text(json.dumps(lock))
         self.assertEqual(check_python(self.versions, self.dir), [])
 
+    def test_a_url_for_another_pyodide_is_reported(self):
+        lock = json.loads(self.release_lock.read_text())
+        url = "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/numpy-2.0.2-cp312-cp312-pyodide_2024_0_wasm32.whl"
+        lock["packages"]["numpy"] = {"name": "numpy", "version": "2.0.2", "file_name": url, "depends": []}
+        self.release_lock.write_text(json.dumps(lock))
+        self.assertEqual(
+            check_python(self.versions, self.dir),
+            [f"pyodide-0.27.7/pyodide-lock-shiny-1.8.json: {url} is not under https://cdn.jsdelivr.net/pyodide/v0.27.7/full/"],
+        )
+
+    def test_the_bundled_lock_may_not_name_urls(self):
+        lock_path = self.dir / "pyodide" / "pyodide-lock.json"
+        lock = json.loads(lock_path.read_text())
+        url = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/numpy-2.0.2-cp312-cp312-pyodide_2024_0_wasm32.whl"
+        lock["packages"]["numpy"] = {"name": "numpy", "version": "2.0.2", "file_name": url, "depends": []}
+        lock_path.write_text(json.dumps(lock))
+        self.assertEqual(
+            check_python(self.versions, self.dir),
+            [f"pyodide/pyodide-lock.json: {url} is not under this folder"],
+        )
+
 
 from scripts.check_shiny_bundle import check_r
 
