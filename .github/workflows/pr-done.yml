@@ -26,11 +26,10 @@ jobs:
       - uses: poseidon/wait-for-status-checks@v0.7.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          # Nothing can pass before the slowest workflow ends: build.yml
-          # usually takes about 8 minutes on a PR. Wait one minute less than
-          # that before the first check. This also gives the other workflows'
-          # check runs time to show up, since they can start a few seconds
-          # after this one.
-          delay: 420s
+          # Nothing can pass before the slowest workflow ends: the fastest
+          # recent build.yml run on a PR took 6 minutes, so wait that long
+          # before the first check. This also gives the other workflows' check runs
+          # time to show up, since they can start a few seconds after this one.
+          delay: 360s
           interval: 20s
           timeout: 1800s
