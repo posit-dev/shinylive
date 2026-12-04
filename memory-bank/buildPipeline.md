@@ -152,7 +152,8 @@ after one second if no page has connected.
   and every listed shiny version (including the `pyodide-<version>/` folders, about 105 MB for
   0.27.7), minus the wheels and zips in `pyodide/` that its lock does not list.
   `build/scripts/` and `build/export_template/` are not in it. GitHub Pages allows 1 GB for a
-  published site, and `_shinylive/` is about 1.04 GB of files (Dec 2026), so keep large files out.
+  published site, and `_shinylive/` is about 995 MiB (Dec 2026), right at that limit, so keep large
+  files out.
 - `export_template/` — the HTML that the Python and R `shinylive export` commands fill in
   (`{{REL_PATH}}`, `{{APP_ENGINE}}`, `{{#title}}`, `include_in_head`, ...). `edit/index.html`
   redirects to `../index.html?_shinylive-mode=editor-terminal-viewer`.

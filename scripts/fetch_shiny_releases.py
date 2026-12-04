@@ -134,8 +134,22 @@ def _download_stock_lock(pyodide_version: str) -> dict[str, Any]:
         print(f"Downloading {url}")
         with urllib.request.urlopen(url, timeout=600) as response:
             data = response.read()
-        dest.write_bytes(data)
+        check_stock_lock(json.loads(data), pyodide_version)
+        part = dest.with_suffix(".part")
+        part.write_bytes(data)
+        part.rename(dest)
     return json.loads(dest.read_text())
+
+
+def check_stock_lock(lock: dict[str, Any], pyodide_version: str) -> None:
+    """Stop when a downloaded stock lock is not the one asked for, so a wrong
+    file is never saved in downloads/ (or the CI cache of it)."""
+    found = lock.get("info", {}).get("version")
+    if found != pyodide_version or not lock.get("packages"):
+        raise SystemExit(
+            f"The stock lock for Pyodide {pyodide_version} has version {found!r}"
+            f" and {len(lock.get('packages') or {})} packages"
+        )
 
 
 def _has_vendored_libs(wheel: Path) -> bool:

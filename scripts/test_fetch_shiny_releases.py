@@ -198,5 +198,19 @@ class RemoveUnusedStockLocksTest(unittest.TestCase):
             )
 
 
+class CheckStockLockTest(unittest.TestCase):
+    def test_accepts_the_right_version(self):
+        fsr.check_stock_lock({"info": {"version": "0.27.7"}, "packages": {"a": {}}}, "0.27.7")
+
+    def test_rejects_another_version_or_no_packages(self):
+        for lock in [
+            {"info": {"version": "0.28.0"}, "packages": {"a": {}}},
+            {"info": {"version": "0.27.7"}, "packages": {}},
+            {},
+        ]:
+            with self.assertRaises(SystemExit):
+                fsr.check_stock_lock(lock, "0.27.7")
+
+
 if __name__ == "__main__":
     unittest.main()

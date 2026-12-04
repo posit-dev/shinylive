@@ -175,7 +175,8 @@ is the Python (major.minor) of the bundled Pyodide, which `update_shiny_versions
 
 The Pyodide 0.27.7 folder is about 105 MB (it was 693 MB before stock packages came from the CDN).
 It ends up in both `_shinylive/py` and `_shinylive/r`, which together must stay under the GitHub
-Pages 1 GB limit (now about 1.04 GB of files in all),
+Pages 1 GB limit (in Dec 2026, about 995 MiB in all, so only about 30 MiB to spare if the limit is
+1 GiB, and none if it is 10^9 bytes; GitHub does not say which),
 but `make dist` removes `pyodide-[0-9]*` from its copy, so the assets release (and so
 `shinylive export` and Quarto) carries only the bundled shiny.
 
