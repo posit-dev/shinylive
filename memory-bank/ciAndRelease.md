@@ -1,6 +1,6 @@
 ---
 title: CI and Release
-description: What each GitHub Actions workflow in .github/workflows/ runs and when, which tests gate the deploys to shinylive.io (from `deploy`) and GitHub Pages (from `main`), how the weekly update_shiny.yml moves the bundled py-shiny and the R versions through a pull request, the cache of earlier shinylive release archives, and how a release is cut, its bundle uploaded, and later added to python_releases. Read before changing a workflow, debugging a red check, or making a release.
+description: What each GitHub Actions workflow in .github/workflows/ runs and when, which tests gate the deploys to shinylive.io (from `deploy`) and GitHub Pages (from `main`), how update_shiny.yml moves the R versions weekly and the bundled py-shiny on a manual run, through a pull request, the cache of earlier shinylive release archives, and how a release is cut, its bundle uploaded, and later added to python_releases. Read before changing a workflow, debugging a red check, or making a release.
 ---
 
 # CI and Release
@@ -88,9 +88,10 @@ them off the deploy path.
 Runs weekly and on demand. It never pushes to `main`. Steps:
 
 1. Records the tip of the `update-shiny-versions` branch (empty if it does not exist).
-2. `make submodules`, then `make submodules-pull-shiny` moves `packages/py-shiny` to the tip of
-   py-shiny `main`.
-3. `make all`. It builds the new shiny wheel, refreshes the local entries of `shinylive_lock.json`,
+2. `make submodules`. On a manual run (`workflow_dispatch`) only, `make submodules-pull-shiny`
+   then moves `packages/py-shiny` to the tip of py-shiny `main`. The weekly run keeps the py-shiny
+   that `main` has.
+3. `make all`. It builds the shiny wheel, refreshes the local entries of `shinylive_lock.json`,
    lists the new shiny in the `python` map of `shiny_versions.json` (a dev build under the next
    minor), and runs `check_shiny_bundle`. PyPI pins are not re-resolved.
 4. `scripts/update_shiny_versions.py` recomputes the R window from CRAN.
@@ -98,11 +99,13 @@ Runs weekly and on demand. It never pushes to `main`. Steps:
    to `update-shiny-versions` and force-pushes with a lease on the tip from step 1, so the push
    fails if someone pushed to the branch during the run. It then edits the title and body of the
    open PR from that branch, or creates one against `main`. The title is
-   "build: pull the latest py-shiny" when `shiny_versions.json` did not change, else
-   "build: move the bundled shiny versions forward".
+   "build: pull the latest py-shiny" when `packages/py-shiny` moved, else
+   "build: move the bundled R shiny versions forward".
 6. While the PR from that branch is open, the run stops before step 5 rewrites the branch when the
    branch has a commit the workflow did not make, such as a maintainer's fix or amend on the PR.
-   It logs a warning. Once the PR is merged or closed, the next run rebuilds the branch.
+   A weekly run also stops when the open PR moves `packages/py-shiny`, since rebuilding the branch
+   without the pull would drop it. It logs a warning. Once the PR is merged or closed, the next run
+   rebuilds the branch.
 
 The checkout sets `persist-credentials: false`; only the push and the `gh` calls use a token. A PR
 opened with the default `github.token` triggers no `pull_request` workflows, so the workflow uses

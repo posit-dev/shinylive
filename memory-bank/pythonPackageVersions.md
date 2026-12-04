@@ -184,9 +184,10 @@ With `--r` (passed when `R_SHINY_IMAGE_BASE_URL` is set) it also checks the per-
 
 ## `.github/workflows/update_shiny.yml`
 
-Runs weekly and on demand. It runs `make submodules`, then `make submodules-pull-shiny` (moves
-`packages/py-shiny` to the tip of py-shiny `main`), then `make all`. On a fresh runner there are no
-wheels, so the new Shiny wheel is built, `update_packages_lock_local` rewrites the shiny entry and
+Runs weekly and on demand. It runs `make submodules`, then, on a manual run only,
+`make submodules-pull-shiny` (moves `packages/py-shiny` to the tip of py-shiny `main`), then
+`make all`. The weekly run keeps the py-shiny that `main` has, so py-shiny moves only when someone
+starts the workflow by hand. On a fresh runner there are no wheels, so the Shiny wheel is built, `update_packages_lock_local` rewrites the shiny entry and
 adds any new dependencies, and `shiny_versions_python` lists the new shiny in `shiny_versions.json`.
 It then runs `scripts/update_shiny_versions.py` for the R window. It does not run
 `make update_packages_lock`, so PyPI pins stay as they are. When `shiny_versions.json`,
