@@ -19,11 +19,11 @@ from playwright.sync_api import ConsoleMessage, Page, expect
 
 from shinylive_app import (
     APP_FRAME,
-    BASE_URL,
     MOD_KEY,
     app_url_for_files,
     example_app_titles,
     is_benign_console_error,
+    site_url,
     terminal_text,
     wait_for_app_rendered,
     wait_until,
@@ -229,7 +229,7 @@ def test_the_picker_on_the_examples_page_writes_the_pin_to_the_hash(
     page: Page,
 ) -> None:
     # The examples page sets updateUrlHashOnRerun, so a pick rewrites #code=.
-    page.goto(f"{BASE_URL}/py/examples/")
+    page.goto(f"{site_url()}/py/examples/")
     wait_for_app_rendered(page)
     expect_engine_ready_on(page, NEWEST_PY)
 
@@ -245,7 +245,7 @@ def test_the_picker_on_the_examples_page_writes_the_pin_to_the_hash(
 
 
 def test_an_unpinned_example_after_a_pick_runs_the_newest(page: Page) -> None:
-    page.goto(f"{BASE_URL}/py/examples/")
+    page.goto(f"{site_url()}/py/examples/")
     wait_for_app_rendered(page)
     page.select_option(PICKER, OLDEST_PY)
     expect_engine_ready_on(page, OLDEST_PY)
@@ -566,7 +566,7 @@ def r_files(exact: str | None) -> dict[str, str]:
 def r_image_is_bundled(minor: str) -> bool:
     """Whether the built site has a per-minor image; see R_SHINY_IMAGE_BASE_URL."""
     request = urllib.request.Request(
-        f"{BASE_URL}/r/shinylive/webr/shiny-{minor}/library.data.gz", method="HEAD"
+        f"{site_url()}/r/shinylive/webr/shiny-{minor}/library.data.gz", method="HEAD"
     )
     try:
         with urllib.request.urlopen(request, timeout=10) as response:

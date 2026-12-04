@@ -174,7 +174,7 @@ def app_url_for_files(
     """
     payload = [{"name": name, "content": content} for name, content in files.items()]
     code = _LZ.compressToEncodedURIComponent(json.dumps(payload))
-    return f"{BASE_URL}/{engine}/{view}/#code={code}"
+    return f"{site_url()}/{engine}/{view}/#code={code}"
 
 
 def open_example(page: Page, engine: str, title: str) -> Page:
