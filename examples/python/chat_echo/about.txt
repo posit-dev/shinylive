@@ -1,0 +1,2 @@
+Echo chat
+A chat that repeats what you type, with slash commands

@@ -21,3 +21,6 @@ __pycache__
 
 _shinylive/py
 _shinylive/r
+
+# Playwright MCP snapshots and logs
+.playwright-mcp/

@@ -302,6 +302,39 @@ def test_fetch(page: Page) -> None:
     info.expect.to_contain_text("20.5")
 
 
+def test_chat_echo(page: Page) -> None:
+    app = open_example(page, "py", "Echo chat")
+    # The test environment has no shinychat, so no chat controller; these
+    # locators match the ones in shinychat.playwright.Chat.
+    chat = app.locator("#chat")
+    greeting = chat.locator(".shiny-chat-greeting")
+    messages = chat.locator(".shiny-chat-messages-content")
+    latest = messages.locator("> :last-child")
+    textbox = chat.locator('.shiny-chat-input [role="textbox"]')
+
+    def send(text: str) -> None:
+        textbox.fill(text)
+        textbox.press("Enter")
+
+    playwright_expect(greeting).to_contain_text("I repeat what you type")
+
+    send("hello there")
+    playwright_expect(latest).to_have_text("You said: hello there")
+
+    send("/reverse shinylive")
+    playwright_expect(latest).to_have_text("evilynihs")
+
+    send("/shout hi")
+    playwright_expect(latest).to_have_text("HI")
+
+    # A command with no text turns into a chip on the first Enter and runs on
+    # the second.
+    send("/clear")
+    textbox.press("Enter")
+    playwright_expect(messages.locator("> *")).to_have_count(0)
+    playwright_expect(greeting).to_contain_text("I repeat what you type")
+
+
 def test_brand(page: Page) -> None:
     app = open_example(page, "py", "Branded Theming")
     plot1 = OutputPlot(app, "plot1")

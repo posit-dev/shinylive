@@ -8,7 +8,14 @@
       },
       {
         "category": "Featured",
-        "apps": ["cpuinfo", "regularization", "plotly", "altair", "ipyleaflet"]
+        "apps": [
+          "cpuinfo",
+          "regularization",
+          "plotly",
+          "altair",
+          "ipyleaflet",
+          "chat_echo"
+        ]
       },
       {
         "category": "Intermediate",
