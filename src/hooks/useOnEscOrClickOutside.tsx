@@ -2,7 +2,7 @@ import React from "react";
 
 export function useOnEscOrClickOutside(
   ref: React.RefObject<HTMLElement>,
-  handler: (event: KeyboardEvent | PointerEvent) => void
+  handler: (event: KeyboardEvent | PointerEvent) => void,
 ) {
   React.useEffect(() => {
     const listener = (event: KeyboardEvent | PointerEvent) => {

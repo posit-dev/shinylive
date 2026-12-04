@@ -11,7 +11,7 @@ import { runApp } from "./shinylive.js";
 // important that they're selected in the order they appear in the page, so that
 // we execute them in the correct order.
 const blocks: NodeListOf<HTMLPreElement> = document.querySelectorAll(
-  ".shinylive-python, .shinylive-r"
+  ".shinylive-python, .shinylive-r",
 );
 
 blocks.forEach((block) => {
@@ -40,7 +40,7 @@ blocks.forEach((block) => {
  * string.
  */
 function convertComponentArrayToAppMode(
-  components: Component[] | Component
+  components: Component[] | Component,
 ): AppMode {
   if (typeof components === "string") {
     components = [components];
@@ -59,7 +59,7 @@ function convertComponentArrayToAppMode(
     return "viewer";
   } else {
     throw new Error(
-      "Unknown shinylive component combination: " + JSON.stringify(components)
+      "Unknown shinylive component combination: " + JSON.stringify(components),
     );
   }
 }

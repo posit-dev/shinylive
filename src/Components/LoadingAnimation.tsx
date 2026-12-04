@@ -1,5 +1,5 @@
-import "./LoadingAnimation.css";
 import * as React from "react";
+import "./LoadingAnimation.css";
 
 export function LoadingAnimation() {
   return (

@@ -1,9 +1,9 @@
 import * as React from "react";
-import { rCharacterField } from "../r-status";
 import { useLoadStatus } from "../hooks/useLoadStatus";
 import type { EngineName } from "../load-status";
 import { ENGINE_LABEL } from "../load-status";
 import type { PyodideProxy } from "../pyodide-proxy";
+import { rCharacterField } from "../r-status";
 import * as utils from "../utils";
 import type { WebRProxy } from "../webr-proxy";
 import type { ProxyHandle } from "./App";
@@ -172,7 +172,6 @@ async function resetRAppFrame(
   // Pause for a bit before continuing.
   await utils.sleep(200);
 }
-
 
 // =============================================================================
 // Viewer component

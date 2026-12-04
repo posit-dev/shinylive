@@ -60,7 +60,7 @@ export class MessagePortWebSocket extends EventTarget {
     if (this.readyState === 0) {
       throw new DOMException(
         "Can't send messages while WebSocket is in CONNECTING state",
-        "InvalidStateError"
+        "InvalidStateError",
       );
     }
     if (this.readyState > 1) {
@@ -108,7 +108,7 @@ export class MessagePortWebSocket extends EventTarget {
     // If we got here, we didn't know how to handle this event
     this._reportError(
       `Unexpected event '${event.type}' while in readyState ${this.readyState}`,
-      1002
+      1002,
     );
   }
 

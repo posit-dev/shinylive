@@ -26,7 +26,7 @@ type DragInfo =
 
 function getDragInfo(
   beforeUnit: string,
-  afterUnit: string | null
+  afterUnit: string | null,
 ): DragInfo | { type: "unsupported" } {
   const beforeInfo = getUnitInfo(beforeUnit);
   const afterInfo = afterUnit === null ? "missing" : getUnitInfo(afterUnit);
@@ -43,7 +43,7 @@ function getDragInfo(
 
   if (afterInfo === "missing") {
     throw new Error(
-      "Somehow have a final tract drag without a pixel valued tract before...."
+      "Somehow have a final tract drag without a pixel valued tract before....",
     );
   }
 
@@ -96,7 +96,7 @@ function getPxToFrRatioForRelativeTracts({
   // compute the amount of fr units we need to shift per pixel of drag
   const computedSizes = getComputedStyle(container)
     .getPropertyValue(
-      dir === "rows" ? "grid-template-rows" : "grid-template-columns"
+      dir === "rows" ? "grid-template-rows" : "grid-template-columns",
     )
     .split(" ");
 
@@ -134,7 +134,7 @@ export function initDragState({
     // ghost tracts added by the drag handlers that mess up the definition
     originalSizes = getComputedStyle(container)
       .getPropertyValue(
-        dir === "rows" ? "grid-template-rows" : "grid-template-columns"
+        dir === "rows" ? "grid-template-rows" : "grid-template-columns",
       )
       .split(" ")
       .slice(0, originalSizes.length);
@@ -146,7 +146,7 @@ export function initDragState({
     console.warn(
       "There's a mixture of auto and relative units in the grid. " +
         "This may cause funky behavior on resize. " +
-        "To prevent this switch to only relative or auto units"
+        "To prevent this switch to only relative or auto units",
     );
   }
 
@@ -164,7 +164,7 @@ export function initDragState({
     // Convert auto tracts to pixels to allow for dragging
     const computedSizes = getComputedStyle(container)
       .getPropertyValue(
-        dir === "rows" ? "grid-template-rows" : "grid-template-columns"
+        dir === "rows" ? "grid-template-rows" : "grid-template-columns",
       )
       .split(" ");
 

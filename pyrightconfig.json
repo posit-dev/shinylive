@@ -1,13 +1,9 @@
 {
   "typeCheckingMode": "basic",
-  "strict": [
-    "scripts"
-  ],
+  "strict": ["scripts"],
   "reportUnusedFunction": "none",
   "reportWildcardImportFromLibrary": "none",
-  "extraPaths": [
-    "tests"
-  ],
+  "extraPaths": ["tests"],
   "venvPath": ".",
   "venv": "venv"
 }

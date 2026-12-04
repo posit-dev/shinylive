@@ -47,6 +47,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Check formatting
+        run: npm run format-check
+
       - name: Run unit tests
         run: npm run test:unit
 
@@ -90,7 +93,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       id-token: write
-      contents: write  # Needed for svenstaro/upload-release-action
+      contents: write # Needed for svenstaro/upload-release-action
     strategy:
       matrix:
         python-version: ["3.11"]

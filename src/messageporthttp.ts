@@ -216,7 +216,7 @@ function asgiHeadersToRecord(headers: any): Record<string, string> {
       "cross-origin-embedder-policy": "credentialless",
       "cross-origin-resource-policy": "cross-origin",
     },
-    Object.fromEntries(headers)
+    Object.fromEntries(headers),
   );
 }
 

@@ -1,0 +1,24 @@
+# Prettier also skips everything in the top-level .gitignore, but not in
+# nested or global ones, so those paths are listed again here.
+
+# Written by the build (site/*/.gitignore).
+site/
+
+# Conductor workspace notes (global gitignore).
+.context/
+
+# Copied from upstream projects; keep them as shipped.
+src/pyodide/
+src/pyright/
+
+# Written by `make update_packages_lock`.
+shinylive_lock.json
+
+# Example apps are shown to users exactly as written.
+examples/
+
+# Written by agents through the memory-bank skill; keep their formatting.
+memory-bank/
+
+# Git submodules.
+packages/

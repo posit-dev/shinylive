@@ -80,7 +80,7 @@ into the Python apps.
 ### The iframe
 
 Those controllers take a `Page`, because in py-shiny's own tests the app under
-test *is* the page. Shinylive renders it into an iframe. `open_example()` returns
+test _is_ the page. Shinylive renders it into an iframe. `open_example()` returns
 a `ShinyliveApp`, which is that iframe wearing a `Page`'s clothes: the
 controllers only ever reach for `locator()`, `keyboard`, `wait_for_timeout()` and
 `evaluate()`, and only the first has to be frame-relative.
@@ -176,7 +176,7 @@ playwright show-trace test-results/**/trace.zip
 
 Every test file's own name ends in `.py`, so a bare `-k "... and py"` selects
 both engines' parametrizations. `--loader-delay` only holds back the
-*slow-load* test (`sabotage("off", ...)` is the only mode whose
+_slow-load_ test (`sabotage("off", ...)` is the only mode whose
 route handler installs the delay); it is a no-op on the failure-mode tests.
 The status text only appears 3s after the loader
 mounts (`STATUS_DELAY_MS` in `src/Components/LoadingStatus.tsx`), so turn the
