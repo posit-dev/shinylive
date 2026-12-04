@@ -12,11 +12,23 @@
 #   the `anthropic-dangerous-direct-browser-access: true` header. The "dangerous"
 #   part is a warning: any key you put in a web page can be read by whoever uses
 #   that page. Never put your own key in an app you share. Ask each user for theirs.
+#
+# Organizations with custom data retention settings (such as zero data retention)
+# can't call the API from a web page. Keys from those organizations get a
+# "401 CORS requests are not allowed for this Organization" error.
+
+import warnings
 
 from chatlas import ChatAnthropic
 from shiny import reactive
 from shiny.express import input, ui
 from shinychat.express import Chat
+
+# The anthropic SDK passes connection settings that the browser handles itself, so
+# httpx2 warns that it ignores them. The warning is harmless.
+warnings.filterwarnings(
+    "ignore", message="The following transport option", category=UserWarning
+)
 
 MODELS = {
     "claude-opus-5-5": "Claude Opus 5.5",
@@ -32,6 +44,10 @@ with ui.sidebar():
     ui.markdown(
         "Your key stays in this browser tab and is sent only to "
         "`api.anthropic.com`. Changing the key or model starts a new conversation."
+    )
+    ui.markdown(
+        "Keys from organizations with custom data retention settings can't be "
+        "used from a web page, so the API rejects them."
     )
 
 chat = Chat(id="chat", history=False)
