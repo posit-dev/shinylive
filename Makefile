@@ -9,7 +9,7 @@
 	buildjs watch serve \
 	packages \
 	clean-packages clean distclean \
-	examples-check-index type-check \
+	examples-check-index type-check lint \
 	test-deps test-unit test-unit-coverage test-scripts \
 	test-examples test-examples-intent test-site test-loader webr \
 	_shinylive
@@ -370,6 +370,10 @@ examples-check-index:
 ## Type-check everything, including the unit tests (swc does not check types)
 type-check: node_modules
 	npm run type-check
+
+## Lint src/ and scripts/ with ESLint; fails on errors, not warnings
+lint: node_modules
+	npm run lint
 
 ## Run the TypeScript unit tests (jest); needs no build and no Python
 test-unit: node_modules
