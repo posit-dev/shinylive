@@ -1,9 +1,12 @@
 """Tests for scripts/pyodide_packages.py. Run them with `make test-scripts`."""
 
+# pyright: reportPrivateUsage=false
+
 from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import cast
 
 import pyodide_packages
 import pytest
@@ -82,3 +85,61 @@ def test_depends_use_canonical_names() -> None:
     info = pyodide_packages._lockfile_to_pyodide_package_info(pkg)  # pyright: ignore[reportPrivateUsage]
 
     assert info["depends"] == ["sqlalchemy", "jupyterlab-widgets"]
+
+
+def _lock_listing(*file_names: str) -> pyodide_packages.PyodidePackagesFile:
+    packages = {name: {"file_name": name} for name in file_names}
+    return cast(pyodide_packages.PyodidePackagesFile, {"packages": packages})
+
+
+def test_unlisted_wheels_are_removed(tmp_path: Path) -> None:
+    for name in [
+        "kept-1.0.whl",
+        "kept-1.0.whl.metadata",
+        "old-1.0.whl",
+        "old-1.0.whl.metadata",
+        "lib.zip",
+    ]:
+        (tmp_path / name).touch()
+    (tmp_path / "pyodide-lock.json").write_text(
+        json.dumps(_lock_listing("kept-1.0.whl"))
+    )
+
+    pyodide_packages.prune_unlisted_wheels(tmp_path)
+
+    # Only wheels are pruned; lib.zip is left alone even though it is unlisted.
+    assert sorted(f.name for f in tmp_path.iterdir()) == [
+        "kept-1.0.whl",
+        "kept-1.0.whl.metadata",
+        "lib.zip",
+        "pyodide-lock.json",
+    ]
+
+
+def test_build_dir_is_never_pruned(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Pyodide's replaced wheels must stay in build/, in case the replacement is
+    # later dropped.
+    monkeypatch.setattr(pyodide_packages, "pyodide_dir", tmp_path)
+    (tmp_path / "old-1.0.whl").touch()
+
+    with pytest.raises(SystemExit, match="not the original"):
+        pyodide_packages.prune_unlisted_wheels(tmp_path)
+    assert (tmp_path / "old-1.0.whl").exists()
+
+
+def test_missing_listed_file_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pyodide_packages, "pyodide_dir", tmp_path)
+    (tmp_path / "here-1.0.whl").touch()
+
+    # Test archives are never unpacked, so their absence is fine.
+    pyodide_packages._check_listed_files_exist(
+        _lock_listing("here-1.0.whl", "numpy-tests.zip")
+    )
+    with pytest.raises(SystemExit, match="gone-1.0.whl"):
+        pyodide_packages._check_listed_files_exist(
+            _lock_listing("here-1.0.whl", "gone-1.0.whl")
+        )

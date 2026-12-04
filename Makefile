@@ -121,11 +121,16 @@ all: node_modules \
 	_shinylive
 
 ## Build shinylive distribution .tar.gz file
-dist: buildjs
+# A copy of build/, so that dropping the wheels pyodide-lock.json does not list
+# leaves build/ whole.
+dist: buildjs $(PYBIN)
+	$(PYBIN)/pip install -r requirements-dev.txt
 	mkdir -p $(DIST_DIR)
-	ln -s $(BUILD_DIR) shinylive-$(SHINYLIVE_VERSION)
-	tar -chzvf $(DIST_DIR)/shinylive-$(SHINYLIVE_VERSION).tar.gz shinylive-$(SHINYLIVE_VERSION)
-	rm shinylive-$(SHINYLIVE_VERSION)
+	rm -rf shinylive-$(SHINYLIVE_VERSION)
+	cp -LR $(BUILD_DIR) shinylive-$(SHINYLIVE_VERSION)
+	. $(PYBIN)/activate && scripts/pyodide_packages.py prune_unlisted_wheels shinylive-$(SHINYLIVE_VERSION)/shinylive/pyodide
+	tar -czvf $(DIST_DIR)/shinylive-$(SHINYLIVE_VERSION).tar.gz shinylive-$(SHINYLIVE_VERSION)
+	rm -rf shinylive-$(SHINYLIVE_VERSION)
 
 ## Install node modules
 node_modules: package.json
@@ -142,6 +147,8 @@ $(DOWNLOAD_DIR)/$(PYODIDE_DIST_FILENAME):
 
 $(BUILD_DIR)/shinylive/pyodide: $(DOWNLOAD_DIR)/$(PYODIDE_DIST_FILENAME)
 	mkdir -p $(BUILD_DIR)/shinylive/pyodide
+	# _check_listed_files_exist() in scripts/pyodide_packages.py skips the files
+	# excluded here. Keep the two in sync.
 	tar --exclude "*test*.tar" --exclude "*-tests.zip" --exclude "node_modules" \
 		-xvjf $(DOWNLOAD_DIR)/$(PYODIDE_DIST_FILENAME) \
 		-C $(BUILD_DIR)/shinylive
@@ -248,11 +255,15 @@ serve-r:
 	node_modules/.bin/tsx scripts/build.ts --serve --r
 
 # Build the _shinylive directory for deployment of both R and Python sites
-_shinylive:
+# Each copy drops the wheels its pyodide-lock.json does not list; build/ keeps them.
+_shinylive: $(PYBIN)
+	$(PYBIN)/pip install -r requirements-dev.txt
 	$(MAKE) buildjs-prod
 	cp -Lr $(SITE_DIR)/. $(SHINYLIVE_DIR)/py
+	. $(PYBIN)/activate && scripts/pyodide_packages.py prune_unlisted_wheels $(SHINYLIVE_DIR)/py/shinylive/pyodide
 	$(MAKE) buildjs-prod-r
 	cp -Lr $(SITE_DIR)/. $(SHINYLIVE_DIR)/r
+	. $(PYBIN)/activate && scripts/pyodide_packages.py prune_unlisted_wheels $(SHINYLIVE_DIR)/r/shinylive/pyodide
 
 # Build htmltools, shiny, and shinywidgets. This target must be run manually after
 # updating the package submodules; it will not run automatically with `make all`
@@ -325,7 +336,8 @@ retrieve_packages: $(PYBIN) $(BUILD_DIR)/shinylive/pyodide \
 	. $(PYBIN)/activate && scripts/pyodide_packages.py retrieve_packages
 
 ## Update pyodide/pyodide-lock.json to include packages in shinylive_lock.json
-update_pyodide_lock_json: $(PYBIN)
+# Needs the wheels on disk: it checks that every file it lists is there.
+update_pyodide_lock_json: $(PYBIN) retrieve_packages
 	. $(PYBIN)/activate && scripts/pyodide_packages.py update_pyodide_lock_json
 
 ## Create the typeshed.json file which will be used by the shinylive type checker

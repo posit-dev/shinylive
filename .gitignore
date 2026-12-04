@@ -4,6 +4,8 @@
 /node_modules/
 /packages/*.whl
 /dist/
+# make dist's working copy of build/, if a failed run leaves it
+/shinylive-*/
 /downloads/
 /build/
 __pycache__

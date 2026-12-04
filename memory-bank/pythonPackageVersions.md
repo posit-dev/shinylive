@@ -54,7 +54,18 @@ One subcommand per Makefile target. All run inside `venv/` with `requirements-de
   `orig_pyodide_lock()`, adds each lockfile package with `install_dir: "site"`, and computes the
   SHA256 of local wheels from `packages/`. It then appends `EXTRA_DEPENDENCIES` (jinja2 for pandas,
   setuptools for palmerpenguins, anyio for Pyodide's starlette) and drops `OMIT_DEPENDENCIES` (shiny
-  from shinychat, to break a cycle). The result is written without indentation.
+  from shinychat, to break a cycle). The result is written without indentation. Before writing, it
+  fails if the new lock lists a file that is not on disk (except the `*-tests.zip` archives the
+  Makefile never unpacks; keep that skip in sync with the Makefile's `tar --exclude`). The Make
+  target depends on `retrieve_packages`, so lockfile wheels are there first.
+- `prune_unlisted_wheels <dir>` (run by `make _shinylive` and `make dist`) — deletes every `.whl`
+  in a *copy* of the Pyodide directory (and its `.whl.metadata`) that the copy's
+  `pyodide-lock.json` does not list: older versions from earlier lock files, and Pyodide's copies
+  of packages the lockfile replaces. Wheels Pyodide lists, such as `numpy_tests`, stay. It refuses
+  to run on `build/shinylive/pyodide/`, which keeps every wheel, so dropping a replacement from
+  `shinylive_requirements.json` brings Pyodide's own wheel back without a clean build. `make dist`
+  copies `build/` to prune it, rather than tarring `build/` through a symlink. `make test-scripts`
+  tests this pruning and `orig_pyodide_lock()`.
 
 `orig_pyodide_lock()` keeps `pyodide-lock.orig.json` next to `pyodide-lock.json`, so the script
 can be run again without stacking additions. It copies the current file over it when the copy

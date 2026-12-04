@@ -68,6 +68,10 @@ Usage:
   pyodide_packages.py update_pyodide_pyodide_lock_json
     Modifies pyodide's package-lock.json to include Shiny-related packages. Modifies
     {os.path.relpath(pyodide_lock_json_file)}
+
+  pyodide_packages.py prune_unlisted_wheels <dir>
+    Deletes the wheels in <dir>, a copy of the Pyodide directory, that its
+    pyodide-lock.json does not list.
 """
 
 # Packages that shouldn't be listed in "depends" in Pyodide's pyodide-lock.json file.
@@ -659,9 +663,66 @@ def update_pyodide_pyodide_lock_json():
         depends = set(pyodide_packages["packages"][key]["depends"])
         pyodide_packages["packages"][key]["depends"] = list(depends.difference(val))
 
+    _check_listed_files_exist(pyodide_packages)
+
     print("Writing pyodide/pyodide-lock.json")
     with open(pyodide_lock_json_file, "w") as f:
         json.dump(pyodide_packages, f)
+
+
+def prune_unlisted_wheels(target_pyodide_dir: Path) -> None:
+    """
+    Delete the wheels in a copy of the Pyodide directory that its pyodide-lock.json
+    does not list, so they are not shipped. These are older versions of packages from
+    earlier lock files, and Pyodide's own copies of packages that shinylive_lock.json
+    replaces. Wheels that Pyodide lists, including its test wheels such as
+    numpy_tests, stay.
+
+    Run this on a copy (the Makefile's `_shinylive` and `dist`), never on
+    build/shinylive/pyodide: Pyodide's replaced wheels must stay there in case the
+    replacement is later dropped from shinylive_requirements.json.
+    """
+    if target_pyodide_dir.resolve() == pyodide_dir.resolve():
+        raise SystemExit(f"Prune a copy of {os.path.relpath(pyodide_dir)}, not the original.")
+    with open(target_pyodide_dir / "pyodide-lock.json") as f:
+        lock = cast(PyodidePackagesFile, json.load(f))
+    listed = {pkg["file_name"] for pkg in lock["packages"].values()}
+    unlisted = sorted(
+        f for f in target_pyodide_dir.glob("*.whl") if f.name not in listed
+    )
+    if unlisted:
+        print(f"Removing wheels that {target_pyodide_dir}/pyodide-lock.json does not list:")
+    for wheel in unlisted:
+        print(f"  {wheel.name}")
+        wheel.unlink()
+        # Pyodide ships each wheel's metadata next to it, as `<wheel>.metadata`.
+        wheel.with_name(wheel.name + ".metadata").unlink(missing_ok=True)
+
+
+def _check_listed_files_exist(pyodide_packages: PyodidePackagesFile) -> None:
+    """
+    Fail if pyodide-lock.json would list a file that is not in the Pyodide directory.
+    Pyodide would only find out at runtime, when an app fails to load the package.
+
+    The usual cause: wheels for shinylive_lock.json have not been downloaded yet.
+    """
+    missing = sorted(
+        pkg["file_name"]
+        for pkg in pyodide_packages["packages"].values()
+        # The Makefile does not unpack Pyodide's test archives. Keep this in sync
+        # with the `tar --exclude` patterns in the Makefile's Pyodide rule.
+        if not pkg["file_name"].endswith("-tests.zip")
+        and not (pyodide_dir / pkg["file_name"]).exists()
+    )
+    if missing:
+        raise SystemExit(
+            "pyodide-lock.json lists files that are not in "
+            + f"{os.path.relpath(pyodide_dir)}:\n  "
+            + "\n  ".join(missing)
+            + "\nIf they are in shinylive_lock.json, run `make retrieve_packages`."
+            + "\nOtherwise they are Pyodide's own files; run `make clean && make all`"
+            + " to unpack Pyodide again."
+        )
 
 
 def _lockfile_to_pyodide_package_info(pkg: LockfilePackageInfo) -> PyodidePackageInfo:
@@ -838,6 +899,9 @@ if __name__ == "__main__":
 
     elif sys.argv[1] == "update_pyodide_lock_json":
         update_pyodide_pyodide_lock_json()
+
+    elif sys.argv[1] == "prune_unlisted_wheels" and len(sys.argv) == 3:
+        prune_unlisted_wheels(Path(sys.argv[2]))
 
     else:
         print(usage_info)
