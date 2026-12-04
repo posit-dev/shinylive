@@ -61,6 +61,8 @@ class CheckPythonTest(unittest.TestCase):
     def test_test_tarballs_the_build_excludes_need_not_be_on_disk(self):
         lock = json.loads((self.dir / "pyodide-lock-shiny-1.8.json").read_text())
         lock["packages"]["htmltools-tests"] = {"name": "htmltools-tests", "version": "0.7.0", "file_name": "htmltools-tests.tar", "depends": ["htmltools"]}
+        # Pyodide 314 ships its test archives as `<name>-tests.zip`.
+        lock["packages"]["shiny-tests"] = {"name": "shiny-tests", "version": "1.8.0", "file_name": "shiny-tests.zip", "depends": ["shiny"]}
         (self.dir / "pyodide-lock-shiny-1.8.json").write_text(json.dumps(lock))
         self.assertEqual(check_python(self.versions, self.dir), [])
 

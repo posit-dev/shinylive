@@ -22,9 +22,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "shinylive"
 
-# The Makefile extracts the Pyodide distribution with `--exclude "*test*.tar"`,
-# so the lock entries for those tarballs have no file on disk by design.
-EXCLUDED_FILES = "*test*.tar"
+# The Makefile leaves Pyodide's test archives out (`*test*.tar` in Pyodide
+# 0.27, `*-tests.zip` since), so their lock entries have no file on disk by
+# design.
+EXCLUDED_FILES = ("*test*.tar", "*-tests.zip")
 
 
 def _load(path: Path) -> dict:
@@ -52,7 +53,7 @@ def check_python(versions: dict[str, str], pyodide_dir: Path) -> list[str]:
             for dep in pkg["depends"]:
                 if dep not in packages:
                     problems.append(f"{name}: {pkg['name']} depends on {dep}, which the lock does not list")
-            if fnmatch(pkg["file_name"], EXCLUDED_FILES):
+            if any(fnmatch(pkg["file_name"], pattern) for pattern in EXCLUDED_FILES):
                 continue
             if not (pyodide_dir / pkg["file_name"]).exists():
                 problems.append(f"{name}: {pkg['file_name']} is not in the pyodide directory")
