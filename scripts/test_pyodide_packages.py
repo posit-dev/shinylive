@@ -92,27 +92,33 @@ def _lock_listing(*file_names: str) -> pyodide_packages.PyodidePackagesFile:
     return cast(pyodide_packages.PyodidePackagesFile, {"packages": packages})
 
 
-def test_unlisted_wheels_are_removed(tmp_path: Path) -> None:
+def test_unlisted_packages_are_removed(tmp_path: Path) -> None:
     for name in [
         "kept-1.0.whl",
         "kept-1.0.whl.metadata",
         "old-1.0.whl",
         "old-1.0.whl.metadata",
-        "lib.zip",
+        "libkept-1.0.zip",
+        "libold-1.0.zip",
+        "python_stdlib.zip",
+        "pyodide.asm.wasm",
     ]:
         (tmp_path / name).touch()
     (tmp_path / "pyodide-lock.json").write_text(
-        json.dumps(_lock_listing("kept-1.0.whl"))
+        json.dumps(_lock_listing("kept-1.0.whl", "libkept-1.0.zip"))
     )
 
-    pyodide_packages.prune_unlisted_wheels(tmp_path)
+    pyodide_packages.prune_unlisted_packages(tmp_path)
 
-    # Only wheels are pruned; lib.zip is left alone even though it is unlisted.
+    # python_stdlib.zip is not in the lock, but Pyodide loads it by name. Files that
+    # are not packages, like pyodide.asm.wasm, are never touched.
     assert sorted(f.name for f in tmp_path.iterdir()) == [
         "kept-1.0.whl",
         "kept-1.0.whl.metadata",
-        "lib.zip",
+        "libkept-1.0.zip",
         "pyodide-lock.json",
+        "pyodide.asm.wasm",
+        "python_stdlib.zip",
     ]
 
 
@@ -125,7 +131,7 @@ def test_build_dir_is_never_pruned(
     (tmp_path / "old-1.0.whl").touch()
 
     with pytest.raises(SystemExit, match="not the original"):
-        pyodide_packages.prune_unlisted_wheels(tmp_path)
+        pyodide_packages.prune_unlisted_packages(tmp_path)
     assert (tmp_path / "old-1.0.whl").exists()
 
 
