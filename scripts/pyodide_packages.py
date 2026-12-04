@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 
-import copy
 import functools
 import hashlib
 import json
@@ -37,15 +36,21 @@ that are needed to add to the base Pyodide distribution.
 It proceeds in three steps:
 
 1. It reads shinylive_requirements.json to find the set of packages that we want to add
-   to pyodide. It resolves one package set per minor version in shiny_versions.json
-   with `uv pip compile` against the Pyodide platform, and writes shinylive_lock.json
-   (format 2).
+   to pyodide. It finds all the dependencies for these packages, excluding packages that
+   are already included in Pyodide, and writes a new shinylive_lock.json file.
 
 2. It retrieves the packages listed in shinylive_lock.json, from local directories, and
    from PyPI.
 
 3. It updates Pyodide's pyodide-lock.json file to include the new packages (the ones
    listed in shinylive_lock.json).
+
+Note that the dependency resolution in step 1 is not very smart about versions. The
+version for packages in shinylive_requirements.json can be either "latest" or a specific
+version like "1.2.1", but not constraints like "<1.2.1". Also, if a package depends on a
+constrained version of a package like "<1.2.1", then the constraint will be ignored for
+the dependency when generating the lockfile. It will simply use the most recent version
+for which there is a pure Python wheel.
 
 Usage:
   pyodide_packages.py generate_lockfile
@@ -60,13 +65,13 @@ Usage:
     Gets packages listed in lockfile, from local sources and from PyPI. Saves packages
     to {os.path.relpath(pyodide_dir)}.
 
-  pyodide_packages.py update_pyodide_lock_json
+  pyodide_packages.py update_pyodide_pyodide_lock_json
     Modifies pyodide's package-lock.json to include Shiny-related packages. Modifies
     {os.path.relpath(pyodide_lock_json_file)}
 
   pyodide_packages.py prune_unlisted_packages <dir>
     Deletes the wheels and zip archives in <dir>, a copy of the Pyodide directory,
-    that none of its Pyodide locks list.
+    that its pyodide-lock.json does not list.
 """
 
 # Packages that shouldn't be listed in "depends" in Pyodide's pyodide-lock.json file.
@@ -225,260 +230,56 @@ class PyodidePackagesFile(TypedDict):
 # =================================================
 # Internal data structures
 # =================================================
-# =============================================================================
-# Resolving one package set per shiny minor version with uv.
-# =============================================================================
-shiny_versions_file = top_dir / "shiny_versions.json"
-
-# Pyodide 0.27.7 uses Python 3.12 and the pyodide_2024_0 platform tag.
-PYODIDE_PYTHON_VERSION = "3.12"
-UV_PYTHON_PLATFORM = "wasm32-pyodide2024"
-
-# Extra constraints per minor version, for when the newest allowed dependency
-# breaks an older shiny at runtime. Lines in requirements syntax. An entry is
-# removed when its minor leaves shiny_versions.json.
-#
-# shiny 1.5.1 requires htmltools>=0.6.0 with no upper bound, so uv resolves
-# htmltools 0.7.0 for it. Shiny Express apps on that pairing fail at startup
-# with a TypeError from htmltools' tagify(), which rejects the un-tagified Tag
-# that shiny returns. shiny 1.6.4 and later require htmltools>=0.7.0 and run
-# on it.
-VERSION_CONSTRAINTS: dict[str, list[str]] = {
-    "1.5": ["htmltools<0.7"],
-}
-
-# Constraints applied to every minor version, ahead of VERSION_CONSTRAINTS.
-# starlette 1.3 and later call .decode() on scope["query_string"], and
-# shinylive's HTTP bridge in src/messageporthttp.ts sends it as a str, so page
-# loads fail. The cap stays until the bridge sends bytes.
-SHARED_CONSTRAINTS: list[str] = ["starlette<1.3"]
-
-# Stock Pyodide packages passed to uv as overrides instead of constraints.
-# htmltools 0.7.0 requires typing-extensions>=4.12.0 while Pyodide 0.27.7
-# includes 4.11.0, shiny requires orjson>=3.10.7 while Pyodide includes
-# 3.10.1, and shiny 1.9.0 requires narwhals>=2.26.0 while Pyodide includes
-# 1.41.0. shiny 1.9.0 uses only narwhals.stable.v1 APIs that 1.41.0 has, and
-# checks for nw.Map with hasattr. The bundle runs with the stock versions, so
-# the override keeps uv from rejecting them, and any other conflict with a
-# stock version still fails the resolution.
-STOCK_OVERRIDES = {"typing-extensions", "orjson", "narwhals"}
-
-# Stock Pyodide packages that uv may move past their stock version, because the
-# stock version has a bug the bundle must not ship. They get no constraint, and
-# their resolved version goes into the lock in place of the stock one. Pyodide
-# 314 ships altair 6.0.0, which sends NaN from pandas 3 string columns as
-# invalid JSON; 6.3.0 fixes it.
-STOCK_UPGRADES = {"altair"}
-
-# Local wheels whose platform tag uv may not accept for the pyodide target.
-# They are added to each lock directly; none of them has dependencies that
-# need resolving.
-LOCAL_NOT_RESOLVED = {"libsass"}
-
-
-def bundled_python_minors() -> dict[str, str]:
-    """minor -> exact, newest first, from shiny_versions.json."""
-    with open(shiny_versions_file) as f:
-        return json.load(f)["python"]
-
-
-def normalize_name(name: str) -> str:
-    return re.sub(r"[-_.]+", "-", name).lower()
-
-
-def uv_requirements(required: list[RequirementsPackage], shiny_exact: str) -> list[str]:
-    """The requirements.in lines for one minor version."""
-    lines: list[str] = []
-    for pkg in required:
-        if pkg["name"] in LOCAL_NOT_RESOLVED:
-            continue
-        if pkg["name"] == "shiny":
-            lines.append(f"shiny=={shiny_exact}")
-        elif pkg["version"] == "latest":
-            lines.append(pkg["name"])
-        else:
-            lines.append(f"{pkg['name']}=={pkg['version']}")
-    return lines
-
-
-def uv_constraints(
-    stock: dict[str, Any], local: dict[str, str], extra: list[str]
-) -> list[str]:
-    """Constraint lines: every stock Pyodide package at its version, every
-    local wheel at its version, then the per-minor extras. Stock entries that
-    are shared libraries or CPython modules are skipped; they are not PyPI
-    distributions, and some (openssl 1.1.1w) have versions uv cannot parse.
-    STOCK_OVERRIDES go to uv_overrides instead, and STOCK_UPGRADES get no
-    line."""
-    lines = [
-        f"{info['name']}=={info['version']}"
-        for info in _stock_python_packages(stock)
-        if normalize_name(info["name"]) not in STOCK_OVERRIDES | STOCK_UPGRADES
-    ]
-    lines += [f"{name}=={version}" for name, version in local.items()]
-    return lines + list(extra)
-
-
-def uv_overrides(stock: dict[str, Any]) -> list[str]:
-    """Override lines: the stock packages in STOCK_OVERRIDES at their stock
-    version."""
-    return [
-        f"{info['name']}=={info['version']}"
-        for info in _stock_python_packages(stock)
-        if normalize_name(info["name"]) in STOCK_OVERRIDES
-    ]
-
-
-def _stock_python_packages(stock: dict[str, Any]) -> list[Any]:
-    return [
-        info
-        for info in stock.values()
-        if info.get("package_type", "package") == "package"
-    ]
-
-
-PIN_LINE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==(\S+)$")
-
-
-def parse_compiled(text: str) -> dict[str, str]:
-    """normalized name -> version, from `uv pip compile` output."""
-    pinned: dict[str, str] = {}
-    for raw in text.splitlines():
-        line = raw.split("#")[0].strip()
-        if not line:
-            continue
-        m = PIN_LINE.match(line)
-        if not m:
-            raise ValueError(f"unexpected line in uv output: {raw!r}")
-        pinned[normalize_name(m.group(1))] = m.group(2)
-    return pinned
-
-
-def local_wheel_versions(required: list[RequirementsPackage]) -> dict[str, str]:
-    """name -> version for every wheel in packages/ whose package has source
-    "local" in shinylive_requirements.json. Other wheels in packages/ (such as
-    a shiny or htmltools wheel built from its submodule) are ignored."""
-    local_names = {normalize_name(x["name"]) for x in required if x["source"] == "local"}
-    versions: dict[str, str] = {}
-    for file in os.listdir(package_source_dir):
-        if file.endswith(".whl"):
-            info: Any = pkginfo.Wheel(os.path.join(package_source_dir, file))  # type: ignore
-            name = normalize_name(info.name)
-            if name in local_names:
-                versions[name] = info.version
-    return versions
-
-
-def resolve_with_uv(
-    required: list[RequirementsPackage],
-    shiny_exact: str,
-    stock: dict[str, Any],
-    extra_constraints: list[str],
-) -> dict[str, str]:
-    """Resolve the package set for one shiny version against the Pyodide
-    platform. Returns normalized name -> version for every package uv pinned,
-    including the stock ones."""
-    import subprocess
-    import tempfile
-
-    local = local_wheel_versions(required)
-    with tempfile.TemporaryDirectory() as tmp:
-        reqs = Path(tmp) / "requirements.in"
-        cons = Path(tmp) / "constraints.txt"
-        overrides = Path(tmp) / "overrides.txt"
-        reqs.write_text("\n".join(uv_requirements(required, shiny_exact)) + "\n")
-        cons.write_text(
-            "\n".join(uv_constraints(stock, local, extra_constraints)) + "\n"
-        )
-        overrides.write_text("\n".join(uv_overrides(stock)) + "\n")
-        cmd = [
-            sys.executable, "-m", "uv", "pip", "compile", str(reqs),
-            "--constraints", str(cons),
-            "--overrides", str(overrides),
-            # Lets uv use the wheels in the build directories. The PyPI
-            # cross-check fails the lock on any mismatch with them.
-            "--find-links", str(package_source_dir),
-            "--find-links", str(pyodide_dir),
-            "--python-platform", UV_PYTHON_PLATFORM,
-            "--python-version", PYODIDE_PYTHON_VERSION,
-            "--only-binary", ":all:",
-            "--no-header", "--no-annotate", "--quiet",
-        ]  # fmt: skip
-        print("  " + " ".join(cmd[1:]))
-        result = subprocess.run(cmd, capture_output=True, text=True)
-        if result.returncode != 0:
-            raise Exception(
-                f"uv pip compile failed for shiny {shiny_exact}:\n{result.stderr}"
-            )
-        return parse_compiled(result.stdout)
-
-
-def locks_from_json(data: Any) -> dict[str, dict[str, LockfilePackageInfo]]:
-    if not isinstance(data, dict) or data.get("format") != 2 or "locks" not in data:
-        raise ValueError(
-            f"{package_lock_file.name} is not in format 2 (one package set per minor "
-            "version). Run `make update_packages_lock` to regenerate it."
-        )
-    return data["locks"]
-
-
-def load_lock() -> dict[str, dict[str, LockfilePackageInfo]]:
-    with open(package_lock_file) as f:
-        return locks_from_json(json.load(f))
-
-
-def write_lock(locks: dict[str, dict[str, LockfilePackageInfo]]) -> None:
-    print(f"Writing {package_lock_file}")
-    with open(package_lock_file, "w") as f:
-        json.dump(
-            {"format": 2, "locks": _mark_no_indent(locks, _is_lockfile_dependency)},
-            f,
-            indent=2,
-            cls=NoIndentEncoder,
-        )
-        f.write("\n")
+# This BasicPackageInfo type is used internally for package resolution.
+class BasicPackageInfo(TypedDict):
+    name: str
+    depends: list[str]
 
 
 # =============================================================================
 # Functions for generating the lockfile from the requirements file.
 # =============================================================================
-def _lock_entries_for(
-    pinned: dict[str, str], required: list[RequirementsPackage], stock: dict[str, Any]
-) -> dict[str, LockfilePackageInfo]:
-    """Lock entries for every pinned package that Pyodide does not already
-    include at the pinned version (a package in STOCK_UPGRADES can be pinned
-    above its stock version). Local wheels are read from packages/, the rest
-    from PyPI at the pinned version."""
-    # Shared libraries and CPython modules are left out; some (openssl 1.1.1w)
-    # have versions that Version() cannot parse.
-    stock_versions = {
-        normalize_name(info["name"]): info["version"]
-        for info in _stock_python_packages(stock)
-    }
-    local = local_wheel_versions(required)
-    entries: dict[str, LockfilePackageInfo] = {}
-    for name, version in pinned.items():
-        if name in stock_versions and Version(stock_versions[name]) == Version(version):
-            continue
-        if name in local:
-            info = _find_package_info_lockfile_one(
-                {"name": name, "source": "local", "version": "latest"}
-            )
-        else:
-            info = _get_pypi_package_info(name, version)
-            # _get_pypi_package_info falls back to the newest release with a
-            # pure Python wheel, which can differ from the release uv pinned.
-            if Version(info["version"]) != Version(version):
-                raise RuntimeError(
-                    f"{name}: uv pinned {version}, but PyPI metadata produced "
-                    f"{info['version']}. The pinned release has no py3-none-any wheel."
-                )
-        entries[info["name"]] = info
-    for pkg in required:
-        if pkg["name"] in LOCAL_NOT_RESOLVED:
-            info = _find_package_info_lockfile_one(pkg)
-            entries[info["name"]] = info
-    return entries
+def update_lockfile_local() -> None:
+    """
+    Update the lockfile with local packages only (none from PyPI). This is
+    useful when the local package versions change. It will not recurse into
+    dependencies.
+    """
+    print(
+        f"Loading requirements package list from {os.path.relpath(requirements_file)}:"
+    )
+    with open(requirements_file) as f:
+        required_packages: list[RequirementsPackage] = json.load(f)
+
+    required_packages = [x for x in required_packages if x["source"] == "local"]
+
+    print("  " + " ".join([x["name"] for x in required_packages]))
+
+    required_package_info = _find_package_info_lockfile(required_packages)
+
+    print(f"Updating {package_lock_file}")
+    with open(package_lock_file) as f:
+        lockfile_info: dict[str, LockfilePackageInfo] = json.load(f)
+
+    lockfile_info.update(required_package_info)
+
+    # If any dependencies in the lockfile_info are not in the union of {lockfile_info,
+    # orig_pyodide_lock()["packages"]}, then we need to add them to the lockfile_info.
+    # This can happen when a local package adds a new dependency.
+    print("Searching for new dependencies")
+    # basic_package_info is the union of lockfile_info and original pyodide packages.
+    basic_package_info = _to_basic_package_info(lockfile_info)
+    basic_package_info.update(_to_basic_package_info(orig_pyodide_lock()["packages"]))
+    _recurse_dependencies_lockfile(lockfile_info, basic_package_info)
+
+    print(f"Writing {package_lock_file}")
+    with open(package_lock_file, "w") as f:
+        json.dump(
+            _mark_no_indent(lockfile_info, _is_lockfile_dependency),
+            f,
+            indent=2,
+            cls=NoIndentEncoder,
+        )
 
 
 def generate_lockfile() -> None:
@@ -487,50 +288,76 @@ def generate_lockfile() -> None:
     )
     with open(requirements_file) as f:
         required_packages: list[RequirementsPackage] = json.load(f)
+
     print("  " + " ".join([x["name"] for x in required_packages]))
 
-    stock = orig_pyodide_lock()["packages"]
-    locks: dict[str, dict[str, LockfilePackageInfo]] = {}
-    for minor, exact in bundled_python_minors().items():
-        print(f"Resolving shiny {exact} (minor {minor}) with uv...")
-        pinned = resolve_with_uv(
-            required_packages,
-            exact,
-            stock,
-            SHARED_CONSTRAINTS + VERSION_CONSTRAINTS.get(minor, []),
+    print("Finding dependencies...")
+    required_package_info = _find_package_info_lockfile(required_packages)
+    _recurse_dependencies_lockfile(required_package_info)
+    print("All required packages and dependencies:")
+    print("  " + " ".join(required_package_info.keys()))
+
+    print(f"Writing {package_lock_file}")
+    with open(package_lock_file, "w") as f:
+        json.dump(
+            _mark_no_indent(required_package_info, _is_lockfile_dependency),
+            f,
+            indent=2,
+            cls=NoIndentEncoder,
         )
-        locks[minor] = _lock_entries_for(pinned, required_packages, stock)
-        print("  " + " ".join(sorted(locks[minor])))
-    write_lock(locks)
 
 
-def check_lock_matches_versions(
-    locks: dict[str, dict[str, LockfilePackageInfo]], minors: dict[str, str]
+def _recurse_dependencies_lockfile(
+    pkgs: dict[str, LockfilePackageInfo],
+    pyodide_packages_info: dict[str, BasicPackageInfo] | None = None,
 ) -> None:
-    """Raise when the lockfile's shiny minors differ from shiny_versions.json."""
-    if set(locks) != set(minors):
-        raise SystemExit(
-            f"{package_lock_file.name} has shiny minors {sorted(locks)}, but "
-            f"{shiny_versions_file.name} lists {sorted(minors)}. "
-            "Run `make update_packages_lock`."
-        )
+    """
+    Recursively find all dependencies of the given packages. This will mutate the object
+    passed in.
+    """
+    if pyodide_packages_info is None:
+        pyodide_packages_info = _to_basic_package_info(orig_pyodide_lock()["packages"])
+
+    i = 0
+    while i < len(pkgs):
+        pkg_info = pkgs[list(pkgs.keys())[i]]
+        i += 1
+
+        print(f"  {pkg_info['name']}:", end="")
+        for dep in pkg_info["depends"]:
+            # Pyodide looks packages up by their PEP 503 name, so that's the key we
+            # use. Parents may spell a dependency as `foo_bar` or `Foo-Bar`.
+            dep_name = canonicalize_name(dep["name"])
+            print(" " + dep_name, end="")
+            if dep_name in pkgs or dep_name in pyodide_packages_info:
+                # We already have it, either in our extra packages, or in the original
+                # set of pyodide packages. Do nothing.
+                pass
+            else:
+                pkgs[dep_name] = _find_package_info_lockfile_one(
+                    {
+                        "name": dep_name,
+                        "source": "pypi",
+                        # TODO: Use version from dependencies
+                        "version": "latest",
+                    }
+                )
+        print("")
 
 
-def update_lockfile_local() -> None:
-    """Refresh the entries for local wheels in every minor version's lock.
-    Dependencies are not re-resolved; run generate_lockfile for that."""
-    with open(requirements_file) as f:
-        required_packages: list[RequirementsPackage] = json.load(f)
-    local_packages = [x for x in required_packages if x["source"] == "local"]
-    print("Updating local packages: " + " ".join(x["name"] for x in local_packages))
+def _find_package_info_lockfile(
+    pkgs: list[RequirementsPackage],
+) -> dict[str, LockfilePackageInfo]:
+    """
+    Given a dict of RequirementsPackage objects, find package information that will be
+    inserted into the package lock file. For PyPI packages, this involves fetching
+    package metadata from PyPI.
+    """
+    res: dict[str, LockfilePackageInfo] = {}
 
-    locks = load_lock()
-    check_lock_matches_versions(locks, bundled_python_minors())
-    for entries in locks.values():
-        for pkg in local_packages:
-            info = _find_package_info_lockfile_one(pkg)
-            entries[info["name"]] = info
-    write_lock(locks)
+    for pkg in pkgs:
+        res[canonicalize_name(pkg["name"])] = _find_package_info_lockfile_one(pkg)
+    return res
 
 
 def _find_package_info_lockfile_one(
@@ -719,48 +546,77 @@ def _filter_requires(requires: Union[list[str], None]) -> list[LockfileDependenc
     return list(res)
 
 
+def _to_basic_package_info(
+    packages: dict[str, PyodidePackageInfo] | dict[str, LockfilePackageInfo]
+) -> dict[str, BasicPackageInfo]:
+    """
+    Convert Pyodide package information to a simplified format.
+
+    Args:
+        packages (dict[str, PyodidePackageInfo]): Original package information from Pyodide lock file
+
+    Returns:
+        dict[str, BasicPackageInfo]: Simplified package information with name and depends
+    """
+    basic_info: dict[str, BasicPackageInfo] = {}
+    for pkg_name, pkg_data in packages.items():
+        depends = pkg_data["depends"]
+        depends_str_list: list[str] = []
+        for dep in depends:
+            if isinstance(dep, str):
+                depends_str_list.append(dep)
+            else:
+                depends_str_list.append(dep["name"])
+
+        basic_info[canonicalize_name(pkg_name)] = {
+            "name": pkg_name,
+            "depends": depends_str_list,
+        }
+    return basic_info
+
+
 # =============================================================================
 # Functions for copying and downloading the wheel files.
 # =============================================================================
 def retrieve_packages():
-    """Download or copy every wheel any minor version's lock names. A wheel
-    shared by several locks is fetched once."""
-    locks = load_lock()
-    seen: set[str] = set()
+    """
+    Download packages listed in the lockfile, either from PyPI, or from local wheels, as
+    specified in the lockfile.
+    """
+    with open(package_lock_file, "r") as f:
+        packages: dict[str, LockfilePackageInfo] = json.load(f)
+
     print(f"Copying packages to {os.path.relpath(pyodide_dir)}")
-    for entries in locks.values():
-        for pkg_info in entries.values():
-            if pkg_info["filename"] in seen:
-                continue
-            seen.add(pkg_info["filename"])
-            _retrieve_one(pkg_info)
 
+    for pkg_info in packages.values():
+        destfile = os.path.join(pyodide_dir, pkg_info["filename"])
 
-def _retrieve_one(pkg_info: LockfilePackageInfo) -> None:
-    destfile = os.path.join(pyodide_dir, pkg_info["filename"])
-    if pkg_info["url"] is None:
-        srcfile = os.path.join(package_source_dir, pkg_info["filename"])
-        print("  Copying " + os.path.relpath(srcfile))
-        shutil.copyfile(srcfile, destfile)
-    else:
-        if os.path.exists(destfile):
-            print(f"  {destfile} already exists. Checking SHA256... ", end="")
-            if _sha256_file(destfile) == pkg_info["sha256"]:
-                print("OK")
-                return
-            print("Mismatch! Downloading...")
-        print("  " + pkg_info["url"])
-        req = urllib.request.urlopen(pkg_info["url"])
-        with open(destfile, "b+w") as f:
-            f.write(req.read())
+        if pkg_info["url"] is None:
+            srcfile = os.path.join(package_source_dir, pkg_info["filename"])
+            print("  Copying " + os.path.relpath(srcfile))
+            shutil.copyfile(srcfile, destfile)
+        else:
+            if os.path.exists(destfile):
+                print(f"  {destfile} already exists. Checking SHA256... ", end="")
+                if _sha256_file(destfile) == pkg_info["sha256"]:
+                    print("OK")
+                    continue
+                else:
+                    print("Mismatch! Downloading...")
 
-    if pkg_info["sha256"] is not None:
-        sha256 = _sha256_file(destfile)
-        if sha256 != pkg_info["sha256"]:
-            raise Exception(
-                f"SHA256 mismatch for {pkg_info['url']}.\n"
-                + f"  Expected {pkg_info['sha256']}\n  Actual   {sha256}"
-            )
+            print("  " + pkg_info["url"])
+            req = urllib.request.urlopen(pkg_info["url"])
+            with open(destfile, "b+w") as f:
+                f.write(req.read())
+
+        if pkg_info["sha256"] is not None:
+            sha256 = _sha256_file(destfile)
+            if sha256 != pkg_info["sha256"]:
+                raise Exception(
+                    f"SHA256 mismatch for {pkg_info['url']}.\n"
+                    + f"  Expected {pkg_info['sha256']}\n"
+                    + f"  Actual   {sha256}"
+                )
 
 
 def _sha256_file(filename: str) -> str:
@@ -771,71 +627,47 @@ def _sha256_file(filename: str) -> str:
 # ===================================================================================
 # Functions for modifying the pyodide/pyodide-lock.json file with the extra packages.
 # ===================================================================================
-def pyodide_lock_path(minor: str) -> Path:
-    return pyodide_dir / f"pyodide-lock-shiny-{minor}.json"
-
-
 def update_pyodide_pyodide_lock_json():
-    locks = load_lock()
-    minors = bundled_python_minors()
-    newest = next(iter(minors))
-    check_lock_matches_versions(locks, minors)
-    stock = orig_pyodide_lock()
+    pyodide_packages = orig_pyodide_lock()
 
-    # A minor that left the window must not leave a lock behind, because
-    # check_shiny_bundle reports it.
-    for old in pyodide_dir.glob("pyodide-lock-shiny-*.json"):
-        old.unlink()
+    print(
+        f"Adding package information from {package_lock_file} into {pyodide_lock_json_file}"
+    )
 
-    for minor, entries in locks.items():
-        out = pyodide_lock_path(minor)
-        print(f"Writing {os.path.relpath(out)} (shiny {minors[minor]})")
-        # A deep copy, because the dependency edits below change the stock
-        # packages' depends lists and every minor starts from the same stock.
-        merged = copy.deepcopy(stock)
-        for name, pkg_info in entries.items():
-            key = normalize_name(name)
-            if key in merged["packages"]:
-                # Pyodide ships this package too. The lockfile's version replaces it.
-                pyodide_version = merged["packages"][key]["version"]
-                print(f"  {name} (replaces Pyodide's {pyodide_version})")
-            p_pkg_info = _lockfile_to_pyodide_package_info(pkg_info)
-            # A sha256 of "" marks a local wheel, whose hash is computed here.
-            if p_pkg_info["sha256"] == "":
-                p_pkg_info["sha256"] = _sha256_file(
-                    str(package_source_dir / p_pkg_info["file_name"])
-                )
-            merged["packages"][key] = p_pkg_info
+    with open(package_lock_file, "r") as f:
+        lockfile_packages = cast(dict[str, LockfilePackageInfo], json.load(f))
 
-        for name, extra in EXTRA_DEPENDENCIES.items():
-            if name in merged["packages"]:
-                merged["packages"][name]["depends"].extend(extra)
-        for name, omit in OMIT_DEPENDENCIES.items():
-            if name in merged["packages"]:
-                depends = set(merged["packages"][name]["depends"])
-                merged["packages"][name]["depends"] = sorted(depends.difference(omit))
+    print("Adding packages to Pyodide packages:")
+    for name, pkg_info in lockfile_packages.items():
+        if name in pyodide_packages["packages"]:
+            # Pyodide ships this package too. The lockfile's version replaces it.
+            pyodide_version = pyodide_packages["packages"][name]["version"]
+            print(f"  {name} (replaces Pyodide's {pyodide_version})")
+        else:
+            print(f"  {name}")
+        p_pkg_info = _lockfile_to_pyodide_package_info(pkg_info)
+        # If the sha256 is "", then that's a signal that this is a local file and we
+        # need to compute the sha256 here.
+        if p_pkg_info["sha256"] == "":
+            p_pkg_info["sha256"] = _sha256_file(
+                str(package_source_dir / p_pkg_info["file_name"])
+            )
+        pyodide_packages["packages"][name] = p_pkg_info
 
-        # A dependency that uv excluded for this platform (an environment
-        # marker) is not in the lock, and Pyodide refuses a lock that names
-        # a package it does not have. Keep only the ones present.
-        present = set(merged["packages"])
-        for pkg in merged["packages"].values():
-            dropped = [d for d in pkg["depends"] if normalize_name(d) not in present]
-            if dropped:
-                print(f"    {pkg['name']}: dropping platform-excluded depends {dropped}")
-            # Normalized as well: PyPI metadata may spell a name typing_extensions
-            # while the lock keys it typing-extensions.
-            pkg["depends"] = [
-                normalize_name(d) for d in pkg["depends"] if normalize_name(d) in present
-            ]
+    print("Injecting extra dependencies")
+    for name in EXTRA_DEPENDENCIES:
+        pyodide_packages["packages"][name]["depends"].extend(EXTRA_DEPENDENCIES[name])
 
-        _check_listed_files_exist(merged)
+    print("Removing circular dependencies")
+    for key, val in OMIT_DEPENDENCIES.items():
+        depends = set(pyodide_packages["packages"][key]["depends"])
+        pyodide_packages["packages"][key]["depends"] = list(depends.difference(val))
 
-        with open(out, "w") as f:
-            json.dump(merged, f)
+    _check_listed_files_exist(pyodide_packages)
 
-    print(f"Copying the newest lock (shiny {minors[newest]}) to pyodide-lock.json")
-    shutil.copy(pyodide_lock_path(newest), pyodide_lock_json_file)
+    print("Writing pyodide/pyodide-lock.json")
+    with open(pyodide_lock_json_file, "w") as f:
+        json.dump(pyodide_packages, f)
 
 
 # Pyodide loads this archive by name, not through pyodide-lock.json.
@@ -844,8 +676,8 @@ PYODIDE_STDLIB_ZIP = "python_stdlib.zip"
 
 def prune_unlisted_packages(target_pyodide_dir: Path) -> None:
     """
-    Delete the wheels and zip archives in a copy of the Pyodide directory that no
-    lock in it (pyodide-lock.json or a pyodide-lock-shiny-<minor>.json) lists, so they are not shipped. Pyodide only fetches
+    Delete the wheels and zip archives in a copy of the Pyodide directory that its
+    pyodide-lock.json does not list, so they are not shipped. Pyodide only fetches
     files the lock lists, so nothing can load them. They are older versions of
     packages from earlier lock files, Pyodide's own copies of packages that
     shinylive_lock.json replaces, and shared libraries that Pyodide's tarball carries
@@ -859,14 +691,9 @@ def prune_unlisted_packages(target_pyodide_dir: Path) -> None:
     """
     if target_pyodide_dir.resolve() == pyodide_dir.resolve():
         raise SystemExit(f"Prune a copy of {os.path.relpath(pyodide_dir)}, not the original.")
-    listed: set[str] = set()
-    # Not pyodide-lock.orig.json: it lists the stock wheels that the locks replace.
-    lock_files = [target_pyodide_dir / "pyodide-lock.json"]
-    lock_files += sorted(target_pyodide_dir.glob("pyodide-lock-shiny-*.json"))
-    for lock_file in lock_files:
-        with open(lock_file) as f:
-            lock = cast(PyodidePackagesFile, json.load(f))
-        listed.update(pkg["file_name"] for pkg in lock["packages"].values())
+    with open(target_pyodide_dir / "pyodide-lock.json") as f:
+        lock = cast(PyodidePackagesFile, json.load(f))
+    listed = {pkg["file_name"] for pkg in lock["packages"].values()}
     listed.add(PYODIDE_STDLIB_ZIP)
     unlisted = sorted(
         f
@@ -875,7 +702,7 @@ def prune_unlisted_packages(target_pyodide_dir: Path) -> None:
         if f.name not in listed
     )
     if unlisted:
-        print(f"Removing files that no lock in {target_pyodide_dir} lists:")
+        print(f"Removing files that {target_pyodide_dir}/pyodide-lock.json does not list:")
     for package in unlisted:
         print(f"  {package.name}")
         package.unlink()
