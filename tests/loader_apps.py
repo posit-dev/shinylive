@@ -13,7 +13,7 @@ import time
 
 import lzstring
 from playwright.sync_api import Page, Route
-from shinylive_app import BASE_URL
+from shinylive_app import site_url
 
 _LZ = lzstring.LZString()
 
@@ -160,7 +160,7 @@ def _files(engine: str, mode: str) -> list[dict[str, str]]:
 def app_url(engine: str, mode: str, view: str = "app") -> str:
     files = _files(engine, mode)
     code = _LZ.compressToEncodedURIComponent(json.dumps(files))
-    return f"{BASE_URL}/{engine}/{view}/#code={code}"
+    return f"{site_url()}/{engine}/{view}/#code={code}"
 
 
 def sabotage(page: Page, engine: str, mode: str, delay_ms: int) -> None:

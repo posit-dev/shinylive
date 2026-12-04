@@ -12,7 +12,7 @@ from playwright.sync_api import Page
 from playwright.sync_api import expect
 
 from shinylive_app import (
-    BASE_URL,
+    site_url,
     MOD_KEY,
     terminal_text,
     wait_for_prompt,
@@ -21,22 +21,24 @@ from shinylive_app import (
 
 pytestmark = pytest.mark.site
 
-EXAMPLES_URL = f"{BASE_URL}/py/examples/"
+
+def examples_url() -> str:
+    return f"{site_url()}/py/examples/"
 
 
 def test_selecting_an_example_updates_the_url(page: Page) -> None:
-    page.goto(EXAMPLES_URL, wait_until="domcontentloaded")
+    page.goto(examples_url(), wait_until="domcontentloaded")
 
     # Clicked as soon as the list renders, which is well before the engine has
     # finished booting: switching examples out from under a *running* app races
     # the outgoing one, as open_example()'s docstring describes.
     page.locator(".shinylive-example-selector h4.title", has_text="App with plot").click()
 
-    expect(page).to_have_url(f"{EXAMPLES_URL}#app-with-plot")
+    expect(page).to_have_url(f"{examples_url()}#app-with-plot")
 
 
 def test_running_a_new_script_in_the_terminal(page: Page) -> None:
-    page.goto(EXAMPLES_URL, wait_until="domcontentloaded")
+    page.goto(examples_url(), wait_until="domcontentloaded")
     wait_for_prompt(page, "py")
 
     # Any name but app.py makes it a plain script rather than part of the app,

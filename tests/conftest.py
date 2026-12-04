@@ -2,23 +2,22 @@
 
 from __future__ import annotations
 
-import socket
+import select
 import subprocess
 import sys
 import threading
-import time
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
 import pytest
+import shinylive_app
 from export_app import export_app
 from playwright.sync_api import ConsoleMessage, Page, expect
 from shinylive_app import (
     ANALYTICS_URL,
     APP_FRAME,
     SHINYLIVE_DIR,
-    STATIC_PORT,
     is_benign_console_error,
     suspect_terminal_lines,
     terminal_text,
@@ -200,24 +199,25 @@ def static_server() -> Iterator[None]:
     if not (SHINYLIVE_DIR / "py" / "shinylive" / "examples.json").exists():
         pytest.fail(f"{SHINYLIVE_DIR} is not built. Run `make all` first.")
 
-    # Already serving: a developer left one running, or -- under xdist -- another
-    # worker got there first.
-    if _port_is_open():
-        yield
-        return
-
     process = subprocess.Popen(
         [
             sys.executable,
             str(Path(__file__).parent / "static_server.py"),
-            str(STATIC_PORT),
+            "0",
             str(SHINYLIVE_DIR),
         ],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        text=True,
     )
     try:
-        _wait_for_port()
+        # The server binds a port the OS picks, then prints it. Each xdist worker
+        # runs this fixture, so each gets its own server and port.
+        assert process.stdout is not None
+        ready, _, _ = select.select([process.stdout], [], [], 60)
+        port = process.stdout.readline().strip() if ready else ""
+        if not port:
+            raise RuntimeError("static server did not start; see its stderr")
+        shinylive_app.static_server_url = f"http://127.0.0.1:{port}"
         yield
     finally:
         process.terminate()
@@ -237,10 +237,8 @@ def export_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def export_server(export_root: Path) -> Iterator[str]:
     """Serve the session's exports, and return the base URL they are served at.
 
-    In-process and on a port the OS picks, where `static_server` is a subprocess
-    on a fixed one: `_shinylive/` is the same directory in every run and worth
-    reusing a server for, but an export root is made fresh per session, so a
-    server left over from another run would quietly serve the wrong files.
+    In-process and on a port the OS picks. The export root is made fresh per
+    session, so the server must not outlive it.
     """
     server = make_static_server(0, str(export_root))
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -275,16 +273,3 @@ def exported_app(export_root: Path, export_server: str) -> Callable[..., str]:
     return _exported_app
 
 
-def _port_is_open() -> bool:
-    with socket.socket() as sock:
-        sock.settimeout(0.25)
-        return sock.connect_ex(("127.0.0.1", STATIC_PORT)) == 0
-
-
-def _wait_for_port(timeout: float = 60.0) -> None:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if _port_is_open():
-            return
-        time.sleep(0.1)
-    raise RuntimeError(f"static server never came up on port {STATIC_PORT}")

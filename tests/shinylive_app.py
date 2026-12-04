@@ -45,8 +45,17 @@ def is_benign_console_error(message: ConsoleMessage) -> bool:
 # Where `make _shinylive` puts the built sites.
 SHINYLIVE_DIR = Path(__file__).resolve().parent.parent / "_shinylive"
 
-STATIC_PORT = 8100
-BASE_URL = f"http://127.0.0.1:{STATIC_PORT}"
+
+# Set by the `static_server` fixture once its server holds a port. Each xdist
+# worker starts its own server, on a port the OS picks.
+static_server_url: str | None = None
+
+
+def site_url() -> str:
+    """The URL of this worker's server for `_shinylive/`."""
+    if static_server_url is None:
+        raise RuntimeError("The `static_server` fixture has not started a server yet.")
+    return static_server_url
 
 # The iframe shinylive renders the app into.
 APP_FRAME = ".app-frame"
@@ -168,7 +177,7 @@ def open_example(page: Page, engine: str, title: str) -> Page:
     makes a cold boot cheap enough -- a couple of seconds for Pyodide, a few for
     webR -- that isolation is the better trade.
     """
-    url = f"{BASE_URL}/{engine}/examples/#{sanitize_title_for_url(title)}"
+    url = f"{site_url()}/{engine}/examples/#{sanitize_title_for_url(title)}"
     page.goto(url, wait_until="domcontentloaded")
 
     wait_for_prompt(page, engine)
