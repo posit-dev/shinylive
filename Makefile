@@ -9,7 +9,7 @@
 	buildjs watch serve \
 	packages \
 	clean-packages clean distclean \
-	examples-check-index type-check lint \
+	examples-check-index type-check lint format-check \
 	test-deps test-unit test-unit-coverage test-scripts \
 	test-examples test-examples-intent test-site test-loader webr \
 	_shinylive
@@ -374,6 +374,10 @@ type-check: node_modules
 ## Lint src/ and scripts/ with ESLint; fails on errors, not warnings
 lint: node_modules
 	npm run lint
+
+## Check formatting with Prettier; `npm run format` fixes it
+format-check: node_modules
+	npm run format-check
 
 ## Run the TypeScript unit tests (jest); needs no build and no Python
 test-unit: node_modules
