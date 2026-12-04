@@ -10,7 +10,9 @@ release tag, shiny version, Pyodide version). The site build copies their
 Pyodide files in. The shiny that this build bundles (from the packages/py-shiny
 submodule, read from shinylive_lock.json) is added as one more entry. A dev
 version such as 1.9.1.dev12 is listed under the next minor (1.10), because it
-is the next release in the making.
+is the next release in the making. `bundled_python` is the Python of the
+bundled Pyodide, read from build/shinylive/pyodide/pyodide-lock.json; each
+release entry names its own Python.
 
 Usage:
   update_shiny_versions.py           # rewrite shiny_versions.json
@@ -32,6 +34,7 @@ WINDOW = 5
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "shiny_versions.json"
 LOCK = ROOT / "shinylive_lock.json"
+PYODIDE_LOCK = ROOT / "build" / "shinylive" / "pyodide" / "pyodide-lock.json"
 
 # Release versions only: dev builds (1.2.0.9000) and pre-releases (1.3.0rc1)
 # are never bundled.
@@ -104,11 +107,26 @@ def _bundled_shiny() -> str:
         return json.load(f)["shiny"]["version"]
 
 
+def python_minor(version: str) -> str:
+    """3.14.2 -> 3.14"""
+    return ".".join(version.split(".")[:2])
+
+
+def _bundled_python(current: str | None) -> str | None:
+    """The Python of the bundled Pyodide. Before `make all` has downloaded
+    Pyodide, the value already in shiny_versions.json stays."""
+    if not PYODIDE_LOCK.exists():
+        return current
+    with open(PYODIDE_LOCK) as f:
+        return python_minor(json.load(f)["info"]["python"])
+
+
 def compute(python_only: bool = False) -> dict:
     current = json.loads(OUT.read_text()) if OUT.exists() else {}
     releases = current.get("python_releases", {})
     return {
         "python": python_versions(releases, _bundled_shiny()),
+        "bundled_python": _bundled_python(current.get("bundled_python")),
         "python_releases": releases,
         "r": current.get("r", {})
         if python_only

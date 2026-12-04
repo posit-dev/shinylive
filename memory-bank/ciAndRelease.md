@@ -124,7 +124,7 @@ moves through `update_shiny.yml` PRs. There is no changelog file.
 
 A release's tarball is also where the site gets that release's py-shiny later. Once main has moved
 past the py-shiny a release carries, add the release to `python_releases` in
-`shiny_versions.json` (minor, tag, exact shiny, Pyodide version), so the site keeps offering that
+`shiny_versions.json` (minor, tag, exact shiny, Pyodide and Python versions), so the site keeps offering that
 shiny version (`pythonPackageVersions.md`).
 
 After the PR merges, publishing a GitHub release runs `build.yml` with `event_name == 'release'`. In

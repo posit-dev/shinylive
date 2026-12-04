@@ -146,12 +146,18 @@ export type ShinyVersionResolution = {
  * A Python shiny version that runs on the Pyodide of an earlier shinylive
  * release. The site build copies that Pyodide into `pyodide-<pyodide>/`.
  */
-export type PythonRelease = { release: string; shiny: string; pyodide: string };
+export type PythonRelease = {
+  release: string;
+  shiny: string;
+  pyodide: string;
+  python: string;
+};
 
 const shinyVersionsFile = shinyVersionsJson as Record<
   Engine,
   AvailableVersions
 > & {
+  bundled_python?: string;
   python_releases?: Record<string, PythonRelease>;
 };
 
@@ -164,6 +170,14 @@ export function bundledShinyVersions(engine: Engine): AvailableVersions {
  * shiny that this build bundles. */
 export function pythonRelease(minor: string): PythonRelease | null {
   return shinyVersionsFile.python_releases?.[minor] ?? null;
+}
+
+/** The Python version (major.minor) that runs a Python shiny minor: its
+ * release's, or the bundled Pyodide's. */
+export function pythonVersionOf(minor: string): string | null {
+  return (
+    pythonRelease(minor)?.python ?? shinyVersionsFile.bundled_python ?? null
+  );
 }
 
 // The numeric components, stopping at the first that is not a number, so a

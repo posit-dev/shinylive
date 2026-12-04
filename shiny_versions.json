@@ -7,31 +7,37 @@
     "1.6": "1.6.4",
     "1.5": "1.5.1"
   },
+  "bundled_python": "3.14",
   "python_releases": {
     "1.9": {
       "release": "v0.10.16",
       "shiny": "1.9.0",
-      "pyodide": "0.27.7"
+      "pyodide": "0.27.7",
+      "python": "3.12"
     },
     "1.8": {
       "release": "v0.10.15",
       "shiny": "1.8.0",
-      "pyodide": "0.27.7"
+      "pyodide": "0.27.7",
+      "python": "3.12"
     },
     "1.7": {
       "release": "v0.10.14",
       "shiny": "1.7.0",
-      "pyodide": "0.27.7"
+      "pyodide": "0.27.7",
+      "python": "3.12"
     },
     "1.6": {
       "release": "v0.10.13",
       "shiny": "1.6.4",
-      "pyodide": "0.27.7"
+      "pyodide": "0.27.7",
+      "python": "3.12"
     },
     "1.5": {
       "release": "v0.10.7",
       "shiny": "1.5.1",
-      "pyodide": "0.27.7"
+      "pyodide": "0.27.7",
+      "python": "3.12"
     }
   },
   "r": {

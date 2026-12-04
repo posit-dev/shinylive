@@ -9,6 +9,7 @@ import {
   parseDescriptionEntry,
   parseRequirementsLine,
   pythonRelease,
+  pythonVersionOf,
   resolveShinyVersion,
   shinyVersionMessage,
   type AvailableVersions,
@@ -369,10 +370,21 @@ describe("pythonRelease()", () => {
       release: "v0.10.16",
       shiny: "1.9.0",
       pyodide: "0.27.7",
+      python: "3.12",
     });
   });
 
   test("is null for a minor no release lists", () => {
     expect(pythonRelease("0.1")).toBeNull();
+  });
+});
+
+describe("pythonVersionOf()", () => {
+  test("an older minor runs on its release's Python", () => {
+    expect(pythonVersionOf("1.9")).toBe("3.12");
+  });
+
+  test("the bundled minor runs on the bundled Pyodide's Python", () => {
+    expect(pythonVersionOf("1.10")).toBe("3.14");
   });
 });

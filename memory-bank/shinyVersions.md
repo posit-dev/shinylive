@@ -1,6 +1,6 @@
 ---
 title: Shiny Version Selection
-description: How an app picks one of the available shiny versions at runtime. It covers shiny_versions.json (python, python_releases, r), how a py-shiny dev build is listed and matched, the pin in requirements.txt or DESCRIPTION, the resolver (src/shiny-version.ts), the Pyodide folders of earlier releases and the per-version webR images with the HEAD-probe fallback, the "requested X, running Y" report, engine restart on re-run, the header-bar picker, the Quarto shiny-version option, and why R is version-unaware unless R_SHINY_IMAGE_BASE_URL is set. Read before changing any of these, App.tsx's engine startup, or shiny_versions.json.
+description: How an app picks one of the available shiny versions at runtime. It covers shiny_versions.json (python, bundled_python, python_releases, r), how a py-shiny dev build is listed and matched, the pin in requirements.txt or DESCRIPTION, the resolver (src/shiny-version.ts), the Pyodide folders of earlier releases and the per-version webR images with the HEAD-probe fallback, the "requested X, running Y" report, engine restart on re-run, the header-bar picker and its "Shiny x · Python y" labels, the Quarto shiny-version option, and why R is version-unaware unless R_SHINY_IMAGE_BASE_URL is set. Read before changing any of these, App.tsx's engine startup, or shiny_versions.json.
 ---
 
 # Shiny Version Selection
@@ -22,8 +22,8 @@ How the bundled Python packages are built and the release folders are copied is 
 ## The version list
 
 - `shiny_versions.json` (repo root, tracked) — `python` and `r` (`{minor: exact}`, newest first),
-  and `python_releases` (`{minor: {release, shiny, pyodide}}`, hand-edited; see
-  `pythonPackageVersions.md`). `scripts/update_shiny_versions.py` (`make update_shiny_versions`,
+  `python_releases` (`{minor: {release, shiny, pyodide, python}}`, hand-edited; see
+  `pythonPackageVersions.md`), and `bundled_python` (the bundled Pyodide's Python, e.g. `"3.14"`). `scripts/update_shiny_versions.py` (`make update_shiny_versions`,
   stdlib-only) writes it:
   - `r`: from the CRAN timeline (crandb.r-pkg.org), release versions only (`x.y.z`, plus CRAN's
     four-part patch releases; no dev builds or pre-releases), `WINDOW = 5` minors.
@@ -151,8 +151,10 @@ does that only when the `showVersionPicker` run option is set and the engine is 
 `editor/` and `examples/` pages in `site_template/` set it; the `app/` page, Quarto, and exports
 do not. Layout alone cannot gate it, because a Quarto block can produce `editor-terminal-viewer`.
 
-- Options are the exact versions in `python` (or `r`), newest first, with the newest (for Python,
-  the bundled shiny, which can be a dev build) marked "(latest)". The
+- Options are the exact versions in `python` (or `r`), newest first, labeled
+  `Shiny 1.9.0 · Python 3.12` (`pythonVersionOf(minor)`; R options have no Python part), with the
+  newest (for Python, the bundled shiny, which can be a dev build) marked "(latest)". There is no
+  text label beside the select; its `aria-label` is "Shiny version". The
   value is the loaded version once the engine is ready, else the bundled version of the minor the
   engine is starting; a running version that is not in the list is added at the top.
 - While the engine loads it has `aria-disabled="true"` (`busy`) and ignores changes. It is not

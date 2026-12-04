@@ -124,10 +124,12 @@ and `LIBSASS_WHEEL` updated. `make clean-packages` deletes it too; `make all` do
 
 ## Older shiny versions: earlier shinylive releases
 
-`shiny_versions.json` has a hand-edited `python_releases` map: minor -> `{release, shiny, pyodide}`,
-for example `"1.9": {"release": "v0.10.16", "shiny": "1.9.0", "pyodide": "0.27.7"}`. Today 1.5
+`shiny_versions.json` has a hand-edited `python_releases` map: minor -> `{release, shiny, pyodide, python}`,
+for example `"1.9": {"release": "v0.10.16", "shiny": "1.9.0", "pyodide": "0.27.7", "python": "3.12"}`. Today 1.5
 to 1.9 come from releases v0.10.7 to v0.10.16, all on Pyodide 0.27.7 (Python 3.12). The `python`
-map is these releases plus one entry for the bundled shiny (`shinyVersions.md`).
+map is these releases plus one entry for the bundled shiny (`shinyVersions.md`). `bundled_python`
+is the Python (major.minor) of the bundled Pyodide, which `update_shiny_versions.py` reads from
+`build/shinylive/pyodide/pyodide-lock.json`. The picker shows these Python versions.
 
 `scripts/fetch_shiny_releases.py` (`make shiny_releases`, part of `make all` after
 `update_pyodide_lock_json`) builds them into the site:
@@ -159,7 +161,7 @@ At runtime, `initPyodide` loads a release's minor from that folder, with the fol
 `pyodide.mjs` as the loader (`pythonEngine.md`).
 
 Adding a release: once a shinylive release carries a py-shiny that main has moved past, add its
-entry to `python_releases` (minor, tag, exact shiny, Pyodide version from its lock). Then
+entry to `python_releases` (minor, tag, exact shiny, and the Pyodide and Python (major.minor) versions from its lock). Then
 `make all` copies it in and lists it in `python`. `update_shiny_versions.py` refuses to run when
 the bundled shiny's key is also a release's key, so the entry for a minor must be added only after
 the bundled dev build has moved on to the next minor.
@@ -173,6 +175,7 @@ checks:
   (the bundled shiny);
 - that `pyodide/pyodide-lock.json` has that exact shiny, and that each release's
   `pyodide-<pyodide>/pyodide-lock-shiny-<minor>.json` has its shiny;
+- that each of those locks has the Python that `bundled_python` or the release's `python` names;
 - in each of those locks, that every `depends` name is in the lock (compared after PEP 503
   normalizing, since Pyodide's own lock spells some names with `_` or `.`), and that every file
   is on disk, except Pyodide's test archives (`*test*.tar`, `*-tests.zip`).

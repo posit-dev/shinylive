@@ -8,16 +8,16 @@ from pathlib import Path
 from scripts.check_shiny_bundle import check_python
 
 
-def write_lock(dir: Path, name: str, packages: dict) -> None:
-    (dir / name).write_text(json.dumps({"info": {}, "packages": packages}))
+def write_lock(dir: Path, name: str, packages: dict, python: str = "3.14.2") -> None:
+    (dir / name).write_text(json.dumps({"info": {"python": python}, "packages": packages}))
 
 
-def _shiny_lock(dir: Path, name: str, exact: str) -> None:
+def _shiny_lock(dir: Path, name: str, exact: str, python: str = "3.14.2") -> None:
     dir.mkdir(parents=True, exist_ok=True)
     write_lock(dir, name, {
         "shiny": {"name": "shiny", "version": exact, "file_name": f"shiny-{exact}-py3-none-any.whl", "depends": ["htmltools"]},
         "htmltools": {"name": "htmltools", "version": "0.7.0", "file_name": "htmltools-0.7.0-py3-none-any.whl", "depends": []},
-    })
+    }, python)
     (dir / f"shiny-{exact}-py3-none-any.whl").write_bytes(b"")
     (dir / "htmltools-0.7.0-py3-none-any.whl").write_bytes(b"")
 
@@ -30,14 +30,15 @@ class CheckPythonTest(unittest.TestCase):
         self.dir = Path(self.tmp.name)
         self.versions = {
             "python": {"1.10": "1.9.1.dev30", "1.9": "1.9.0", "1.8": "1.8.0"},
+            "bundled_python": "3.14",
             "python_releases": {
-                "1.9": {"release": "v0.10.16", "shiny": "1.9.0", "pyodide": "0.27.7"},
-                "1.8": {"release": "v0.10.15", "shiny": "1.8.0", "pyodide": "0.27.7"},
+                "1.9": {"release": "v0.10.16", "shiny": "1.9.0", "pyodide": "0.27.7", "python": "3.12"},
+                "1.8": {"release": "v0.10.15", "shiny": "1.8.0", "pyodide": "0.27.7", "python": "3.12"},
             },
         }
         _shiny_lock(self.dir / "pyodide", "pyodide-lock.json", "1.9.1.dev30")
         for minor, exact in [("1.9", "1.9.0"), ("1.8", "1.8.0")]:
-            _shiny_lock(self.dir / "pyodide-0.27.7", f"pyodide-lock-shiny-{minor}.json", exact)
+            _shiny_lock(self.dir / "pyodide-0.27.7", f"pyodide-lock-shiny-{minor}.json", exact, "3.12.7")
         self.release_lock = self.dir / "pyodide-0.27.7" / "pyodide-lock-shiny-1.8.json"
 
     def tearDown(self):
@@ -58,6 +59,20 @@ class CheckPythonTest(unittest.TestCase):
         self.assertEqual(
             check_python(self.versions, self.dir),
             ["pyodide-0.27.7/pyodide-lock-shiny-1.8.json: shiny is 1.8.0, shiny_versions.json says 1.8.1"],
+        )
+
+    def test_wrong_python_in_a_release_lock(self):
+        self.versions["python_releases"]["1.8"]["python"] = "3.13"
+        self.assertEqual(
+            check_python(self.versions, self.dir),
+            ["pyodide-0.27.7/pyodide-lock-shiny-1.8.json: Python is 3.12, shiny_versions.json says 3.13"],
+        )
+
+    def test_wrong_bundled_python(self):
+        self.versions["bundled_python"] = "3.13"
+        self.assertEqual(
+            check_python(self.versions, self.dir),
+            ["pyodide/pyodide-lock.json: Python is 3.14, shiny_versions.json says 3.13"],
         )
 
     def test_wrong_bundled_shiny(self):

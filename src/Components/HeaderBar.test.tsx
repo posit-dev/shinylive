@@ -45,10 +45,32 @@ describe("HeaderBar shiny version picker", () => {
       />,
     );
     expect(html).toContain('aria-label="Shiny version"');
-    expect(html).toContain('<option value="1.8.0">1.8.0 (latest)</option>');
-    expect(html).toMatch(
-      /<option (?=[^>]*selected="")(?=[^>]*value="1\.6\.4")[^>]*>1\.6\.4<\/option>/,
+    expect(html).toContain(
+      '<option value="1.8.0">Shiny 1.8.0 (latest)</option>',
     );
+    expect(html).toMatch(
+      /<option (?=[^>]*selected="")(?=[^>]*value="1\.6\.4")[^>]*>Shiny 1\.6\.4<\/option>/,
+    );
+  });
+
+  test("names the Python version of each option when it has one", () => {
+    const html = renderToStaticMarkup(
+      <HeaderBar
+        headerBarCallbacks={{}}
+        appEngine="python"
+        shinyVersionPicker={{
+          ...picker,
+          options: [
+            { exact: "1.9.1.dev30", latest: true, python: "3.14" },
+            { exact: "1.6.4", latest: false, python: "3.12" },
+          ],
+        }}
+      />,
+    );
+    expect(html).toContain(
+      '<option value="1.9.1.dev30">Shiny 1.9.1.dev30 (latest) · Python 3.14</option>',
+    );
+    expect(html).toMatch(/value="1\.6\.4"[^>]*>Shiny 1\.6\.4 · Python 3\.12</);
   });
 
   test("adds the running version as an option when it is not bundled", () => {
@@ -60,11 +82,11 @@ describe("HeaderBar shiny version picker", () => {
       />,
     );
     expect(html).toMatch(
-      /<option (?=[^>]*selected="")(?=[^>]*value="1\.9\.0")[^>]*>1\.9\.0<\/option>/,
+      /<option (?=[^>]*selected="")(?=[^>]*value="1\.9\.0")[^>]*>Shiny 1\.9\.0<\/option>/,
     );
   });
 
-  test("the tooltip is on a group, and the label has no aria-label", () => {
+  test("the tooltip is on a group, with no text label beside the select", () => {
     const html = renderToStaticMarkup(
       <HeaderBar
         headerBarCallbacks={{}}
@@ -75,7 +97,7 @@ describe("HeaderBar shiny version picker", () => {
     expect(html).toMatch(
       /<span (?=[^>]*role="group")(?=[^>]*data-balloon-pos="down")(?=[^>]*aria-label="Pick the shiny version the app runs on")[^>]*>/,
     );
-    expect(html).toContain("<label>");
+    expect(html).not.toContain("<label");
   });
 });
 
