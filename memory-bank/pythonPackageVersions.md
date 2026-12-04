@@ -150,8 +150,11 @@ is the Python (major.minor) of the bundled Pyodide, which `update_shiny_versions
 - Releases in one folder share files. When two releases ship one file name with different bytes
   (a locally built wheel such as faicons), the later release's copy goes in a `<tag>/` subfolder,
   and that release's lock `file_name` points there.
-- A `.shiny-releases.json` stamp in the folder records the releases it was built from; when the
-  list is unchanged the folder is not copied again.
+- A `build/.shiny-releases-pyodide-<version>.json` stamp (outside the site) records the releases
+  the folder was built from and a `STAMP_FORMAT` number; when both are unchanged the folder is not
+  copied again. Raise `STAMP_FORMAT` when the copy logic changes.
+- Archives in `downloads/` that no listed release uses are deleted. CI caches `downloads/` under a
+  key made from the release tags only, so other edits to `shiny_versions.json` reuse the cache.
 
 The Pyodide 0.27.7 folder is about 700 MB. It ends up in both `_shinylive/py` and `_shinylive/r`,
 but `make dist` removes `pyodide-[0-9]*` from its copy, so the assets release (and so

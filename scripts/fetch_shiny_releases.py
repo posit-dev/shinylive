@@ -37,8 +37,9 @@ VERSIONS = ROOT / "shiny_versions.json"
 DOWNLOADS = ROOT / "downloads"
 BUILD = ROOT / "build" / "shinylive"
 RELEASE_URL = "https://github.com/posit-dev/shinylive/releases/download/{tag}/shinylive-{version}.tar.gz"
-# Records what a folder was built from, so an unchanged list is not copied again.
-STAMP = ".shiny-releases.json"
+# Raise this when the way a folder is built changes, so existing folders are
+# built again.
+STAMP_FORMAT = 1
 # Files Pyodide loads by name rather than through the lock.
 ALWAYS_KEEP = {"python_stdlib.zip"}
 RELEASE_LOCKS = {"pyodide-lock.json", "pyodide-lock.orig.json"}
@@ -52,6 +53,26 @@ def folder_name(pyodide_version: str) -> str:
     return f"pyodide-{pyodide_version}"
 
 
+def archive_name(tag: str) -> str:
+    return f"shinylive-{tag.removeprefix('v')}.tar.gz"
+
+
+def stamp_path(folder: str) -> Path:
+    """Records what a folder was built from, so an unchanged list is not copied
+    again. It sits next to build/shinylive/, so it is not part of the site."""
+    return BUILD.parent / f".shiny-releases-{folder}.json"
+
+
+def remove_unused_archives(tags: set[str]) -> None:
+    """Delete downloaded release archives that no listed release uses, so the
+    downloads/ folder (and the CI cache of it) does not keep growing."""
+    keep = {archive_name(tag) for tag in tags}
+    for old in DOWNLOADS.glob("shinylive-*.tar.gz"):
+        if old.name not in keep:
+            print(f"Removing {old.relative_to(ROOT)}")
+            old.unlink()
+
+
 def _sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -62,7 +83,7 @@ def _sha256(path: Path) -> str:
 
 def _download(tag: str) -> Path:
     version = tag.removeprefix("v")
-    dest = DOWNLOADS / f"shinylive-{version}.tar.gz"
+    dest = DOWNLOADS / archive_name(tag)
     if dest.exists():
         return dest
     DOWNLOADS.mkdir(exist_ok=True)
@@ -140,16 +161,20 @@ def main() -> int:
     for minor, release in releases.items():
         by_folder.setdefault(folder_name(release["pyodide"]), {})[minor] = release
 
+    remove_unused_archives({release["release"] for release in releases.values()})
+
     # Folders for a Pyodide no release uses any more.
     for old in BUILD.glob("pyodide-[0-9]*"):
         if old.name not in by_folder:
             print(f"Removing {old.relative_to(ROOT)}")
             shutil.rmtree(old)
+            stamp_path(old.name).unlink(missing_ok=True)
 
     for folder, minors in by_folder.items():
         dest = BUILD / folder
-        stamp = json.dumps(minors, sort_keys=True)
-        if (dest / STAMP).exists() and (dest / STAMP).read_text() == stamp:
+        stamp_file = stamp_path(folder)
+        stamp = json.dumps({"format": STAMP_FORMAT, "releases": minors}, sort_keys=True)
+        if dest.is_dir() and stamp_file.exists() and stamp_file.read_text() == stamp:
             print(f"{dest.relative_to(ROOT)} is up to date")
             continue
         shutil.rmtree(dest, ignore_errors=True)
@@ -160,7 +185,7 @@ def main() -> int:
             with tempfile.TemporaryDirectory() as tmp:
                 src = _extract_pyodide(tarball, release["release"], Path(tmp))
                 copy_release(src, dest, minor, release)
-        (dest / STAMP).write_text(stamp)
+        stamp_file.write_text(stamp)
     return 0
 
 

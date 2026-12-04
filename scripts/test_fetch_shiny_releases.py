@@ -3,6 +3,7 @@
 import json
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from scripts import fetch_shiny_releases as fsr
@@ -81,6 +82,25 @@ class CopyReleaseTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as raised:
             fsr.copy_release(src, self.dest, "1.9", self.release("v0.10.16", "1.9.1"))
         self.assertIn("shiny 1.9.0", str(raised.exception))
+
+
+class RemoveUnusedArchivesTest(unittest.TestCase):
+    def test_keeps_only_the_listed_releases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            downloads = root / "downloads"
+            downloads.mkdir()
+            for name in ["shinylive-0.10.16.tar.gz", "shinylive-0.10.1.tar.gz", "pyodide-0.29.0.tar.bz2"]:
+                (downloads / name).write_bytes(b"x")
+            with (
+                unittest.mock.patch.object(fsr, "ROOT", root),
+                unittest.mock.patch.object(fsr, "DOWNLOADS", downloads),
+            ):
+                fsr.remove_unused_archives({"v0.10.16"})
+            self.assertEqual(
+                sorted(p.name for p in downloads.iterdir()),
+                ["pyodide-0.29.0.tar.bz2", "shinylive-0.10.16.tar.gz"],
+            )
 
 
 if __name__ == "__main__":
