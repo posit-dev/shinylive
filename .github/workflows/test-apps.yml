@@ -81,4 +81,5 @@ jobs:
         with:
           name: test-examples-report-${{ matrix.engine }}-${{ matrix.shard }}
           path: test-results/
+          if-no-files-found: ignore
           retention-days: 30
