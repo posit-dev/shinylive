@@ -1,0 +1,10 @@
+# micropip installs these from PyPI when the app starts. Lines run in order.
+#
+# chatlas needs a newer openai than the one that comes with Pyodide. openai 3.3.0 is
+# the last version that works with Pyodide's compiled jiter (newer ones need
+# jiter>=0.16). It must come before chatlas, or chatlas will use Pyodide's openai.
+openai==3.3.0
+chatlas[anthropic]==0.23.0
+# chatlas imports rich, which needs pygments. Pyodide's package list does not say
+# that rich needs pygments, so ask for it here.
+pygments

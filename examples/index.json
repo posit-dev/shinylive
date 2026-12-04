@@ -20,6 +20,7 @@
           "input_update",
           "extra_packages",
           "fetch",
+          "chatlas_anthropic",
           "brand"
         ]
       },
