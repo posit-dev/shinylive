@@ -75,10 +75,8 @@ describe("getExampleCategories()", () => {
   // The module memoizes its result in a module-level variable, so each test
   // needs its own copy of the module rather than a shared one.
   async function freshExamples() {
-    let mod!: typeof import("./examples");
     jest.resetModules();
-    mod = await import("./examples");
-    return mod;
+    return await import("./examples");
   }
 
   const indexJson = [
