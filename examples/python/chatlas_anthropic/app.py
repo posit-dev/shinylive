@@ -46,7 +46,7 @@ with ui.sidebar():
         "`api.anthropic.com`. Changing the key or model starts a new conversation."
     )
     ui.markdown(
-        "Keys from organizations with custom data retention settings can't be "
+        "⚠️ Keys from organizations with custom data retention settings can't be "
         "used from a web page, so the API rejects them."
     )
 
