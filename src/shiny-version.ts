@@ -157,8 +157,8 @@ const shinyVersionsFile = shinyVersionsJson as Record<
   Engine,
   AvailableVersions
 > & {
-  bundled_python?: string;
-  python_releases?: Record<string, PythonRelease>;
+  bundled_python: string;
+  python_releases: Record<string, PythonRelease>;
 };
 
 /** The versions this build of shinylive bundles, from shiny_versions.json. */
@@ -169,15 +169,13 @@ export function bundledShinyVersions(engine: Engine): AvailableVersions {
 /** The earlier release whose Pyodide runs this Python minor, or null for the
  * shiny that this build bundles. */
 export function pythonRelease(minor: string): PythonRelease | null {
-  return shinyVersionsFile.python_releases?.[minor] ?? null;
+  return shinyVersionsFile.python_releases[minor] ?? null;
 }
 
 /** The Python version (major.minor) that runs a Python shiny minor: its
  * release's, or the bundled Pyodide's. */
-export function pythonVersionOf(minor: string): string | null {
-  return (
-    pythonRelease(minor)?.python ?? shinyVersionsFile.bundled_python ?? null
-  );
+export function pythonVersionOf(minor: string): string {
+  return pythonRelease(minor)?.python ?? shinyVersionsFile.bundled_python;
 }
 
 // The numeric components, stopping at the first that is not a number, so a

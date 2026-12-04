@@ -775,9 +775,7 @@ export function App({
         exact,
         latest: exact === newest,
         python:
-          appEngine === "python"
-            ? pythonVersionOf(minorOf(exact)) ?? undefined
-            : undefined,
+          appEngine === "python" ? pythonVersionOf(minorOf(exact)) : undefined,
       }));
     // Until the engine reports the version it loaded, show the bundled version
     // of the minor the engine starts on.
