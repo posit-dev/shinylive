@@ -1,0 +1,2 @@
+Les Misérables network
+Interactive character network with ipycytoscape
