@@ -1,5 +1,6 @@
 """Run with: python3 -m unittest scripts.test_update_shiny_versions"""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -69,6 +70,23 @@ class PythonVersionsTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as raised:
             usv.python_versions(self.RELEASES, "1.9.0")
         self.assertIn("v0.10.16", str(raised.exception))
+
+
+class BundledPythonTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.lock = Path(self.tmp.name) / "pyodide-lock.json"
+        patch = mock.patch.object(usv, "PYODIDE_LOCK", self.lock)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_the_major_and_minor_of_the_bundled_pyodide(self):
+        self.lock.write_text(json.dumps({"info": {"python": "3.14.2"}}))
+        self.assertEqual(usv._bundled_python("3.12"), "3.14")
+
+    def test_keeps_the_current_value_before_pyodide_is_downloaded(self):
+        self.assertEqual(usv._bundled_python("3.14"), "3.14")
 
 
 class CheckFlagTest(unittest.TestCase):

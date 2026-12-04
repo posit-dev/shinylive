@@ -24,7 +24,9 @@ import {
   bundledShinyVersions,
   compareVersions,
   findShinySpec,
+  minorOf,
   newestBundled,
+  pythonVersionOf,
   resolveShinyVersion,
   shinyVersionMessage,
 } from "../shiny-version";
@@ -769,7 +771,12 @@ export function App({
     const newest = newestBundled(available).exact;
     const options = Object.values(available)
       .sort((a, b) => compareVersions(b, a))
-      .map((exact) => ({ exact, latest: exact === newest }));
+      .map((exact) => ({
+        exact,
+        latest: exact === newest,
+        python:
+          appEngine === "python" ? pythonVersionOf(minorOf(exact)) : undefined,
+      }));
     // Until the engine reports the version it loaded, show the bundled version
     // of the minor the engine starts on.
     const starting = available[engineStart.shinyMinor] ?? newest;

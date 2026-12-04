@@ -1,6 +1,6 @@
 ---
 title: CI and Release
-description: What each GitHub Actions workflow in .github/workflows/ runs and when, which tests gate the deploys to shinylive.io (from `deploy`) and GitHub Pages (from `main`), how the weekly update_shiny.yml moves the bundled shiny versions through a pull request, and how a release is cut and its bundle uploaded. Read before changing a workflow, debugging a red check, or making a release.
+description: What each GitHub Actions workflow in .github/workflows/ runs and when, which tests gate the deploys to shinylive.io (from `deploy`) and GitHub Pages (from `main`), how update_shiny.yml moves the R versions weekly and the bundled py-shiny on a manual run, through a pull request, the cache of earlier shinylive release archives, and how a release is cut, its bundle uploaded, and later added to python_releases. Read before changing a workflow, debugging a red check, or making a release.
 ---
 
 # CI and Release
@@ -18,13 +18,18 @@ own copy of shinylive and have no link to `build.yml`, so they can fail without 
 `test-apps.yml` and `test-loader.yml` have a `concurrency` group that cancels the run for an older
 commit on the same PR. `build.yml` has none.
 
+Every workflow that runs `make all` (`build.yml`, `test-apps.yml`, `test-loader.yml`,
+`update_shiny.yml`) first restores an `actions/cache` of `downloads/shinylive-*.tar.gz`, keyed on
+the hash of `shiny_versions.json`. These are the earlier shinylive release archives that
+`make shiny_releases` copies the older Python shiny versions from (`pythonPackageVersions.md`).
+
 ## build.yml
 
 Three jobs, in order: `test-unit` → `build` → `deploy-gh-pages`.
 
 **`test-unit`** needs no build. It runs `npm ci`, `npm run type-check` (`tsc --noEmit`),
-`npm run test:unit` (jest), and, on Python 3.11, `make test-scripts` (the `unittest` suites for the
-build scripts in `scripts/`). A failure here stops everything after it.
+`npm run test:unit` (jest), and, on Python 3.11, `make test-scripts` (pytest over the tests for
+the build scripts in `scripts/`). A failure here stops everything after it.
 
 Coverage is reported, never enforced. The env var `REPORT_COVERAGE` is true only for a
 `pull_request` event from a branch in this repo (a fork PR gets a read-only token, so the steps are
@@ -83,18 +88,24 @@ them off the deploy path.
 Runs weekly and on demand. It never pushes to `main`. Steps:
 
 1. Records the tip of the `update-shiny-versions` branch (empty if it does not exist).
-2. `make submodules`, then `scripts/update_shiny_versions.py` rewrites `shiny_versions.json`.
-3. Checks out `packages/py-shiny` at `v<newest bundled Python version>`.
-4. `make update_packages_lock` (a full re-resolution, since `make all` only refreshes the local
-   entries), then `make all`, which includes `check_shiny_bundle`.
+2. `make submodules`. On a manual run (`workflow_dispatch`) only, `make submodules-pull-shiny`
+   then moves `packages/py-shiny` to the tip of py-shiny `main`. The weekly run keeps the py-shiny
+   that `main` has.
+3. `make all`. It builds the shiny wheel, refreshes the local entries of `shinylive_lock.json`,
+   lists the new shiny in the `python` map of `shiny_versions.json` (a dev build under the next
+   minor), and runs `check_shiny_bundle`. PyPI pins are not re-resolved.
+4. `scripts/update_shiny_versions.py` recomputes the R window from CRAN.
 5. If `shiny_versions.json`, `shinylive_lock.json`, or `packages/py-shiny` changed, commits them
    to `update-shiny-versions` and force-pushes with a lease on the tip from step 1, so the push
    fails if someone pushed to the branch during the run. It then edits the title and body of the
-   open PR from that branch, or creates one against `main`. The title says whether the shiny
-   window moved or only the Python packages changed.
+   open PR from that branch, or creates one against `main`. The title is
+   "build: pull the latest py-shiny" when `packages/py-shiny` moved, else
+   "build: move the bundled R shiny versions forward".
 6. While the PR from that branch is open, the run stops before step 5 rewrites the branch when the
    branch has a commit the workflow did not make, such as a maintainer's fix or amend on the PR.
-   It logs a warning. Once the PR is merged or closed, the next run rebuilds the branch.
+   A weekly run also stops when the open PR moves `packages/py-shiny`, since rebuilding the branch
+   without the pull would drop it. It logs a warning. Once the PR is merged or closed, the next run
+   rebuilds the branch.
 
 The checkout sets `persist-credentials: false`; only the push and the `gh` calls use a token. A PR
 opened with the default `github.token` triggers no `pull_request` workflows, so the workflow uses
@@ -111,9 +122,13 @@ A release PR is titled `release: vX.Y.Z` (for example
 always bumps `"version"` in `package.json` and the matching lines in `package-lock.json`. Some
 also move the shinywidgets or faicons submodules, regenerate `shinylive_lock.json`, or update
 examples and tests for a new Shiny version (for example
-[posit-dev/shinylive#249](https://github.com/posit-dev/shinylive/issues/249)). The bundled shiny
-versions change through `shiny_versions.json`, usually in an `update_shiny.yml` PR. There is no
-changelog file.
+[posit-dev/shinylive#249](https://github.com/posit-dev/shinylive/issues/249)). The bundled py-shiny
+moves through `update_shiny.yml` PRs. There is no changelog file.
+
+A release's tarball is also where the site gets that release's py-shiny later. Once main has moved
+past the py-shiny a release carries, add the release to `python_releases` in
+`shiny_versions.json` (minor, tag, exact shiny, Pyodide and Python versions), so the site keeps offering that
+shiny version (`pythonPackageVersions.md`).
 
 After the PR merges, publishing a GitHub release runs `build.yml` with `event_name == 'release'`. In
 the `build` job, after `make all` and `make test-site`:
@@ -121,10 +136,11 @@ the `build` job, after `make all` and `make test-site`:
 1. **Check that version number matches release tag**: `github.ref` must equal
    `refs/tags/v<package.json version>`, so tag `v0.10.16` needs `"version": "0.10.16"`. A mismatch
    fails the job.
-2. `make dist`: symlinks `build/` as `shinylive-<version>/` and writes
-   `dist/shinylive-<version>.tar.gz` with `tar -h` (follows symlinks). `dist` only depends on
-   `buildjs`, so it relies on the `make all` that ran earlier for Pyodide, webR, the wheels, and the
-   per-version locks. The tarball also contains `shinylive/shiny_versions.json` and
+2. `make dist`: copies `build/` to `shinylive-<version>/`, removes the `pyodide-<version>/`
+   folders of earlier releases and the wheels that `pyodide-lock.json` does not list, and writes
+   `dist/shinylive-<version>.tar.gz` (`buildPipeline.md`). `dist` only depends on `buildjs`, so it
+   relies on the `make all` that ran earlier for Pyodide, webR, and the wheels. The tarball carries
+   one py-shiny, the bundled one, and also contains `shinylive/shiny_versions.json` and
    `shinylive/shiny_version_cases.json`.
 3. `svenstaro/upload-release-action` uploads `dist/*.tar.gz` to the release, overwriting any file
    with the same name.

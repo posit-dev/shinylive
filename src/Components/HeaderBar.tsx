@@ -19,7 +19,8 @@ export type HeaderBarCallbacks = {
 
 export type ShinyVersionPicker = {
   running: string;
-  options: { exact: string; latest: boolean }[];
+  // `python` is the Python version the option runs on, for Python apps.
+  options: { exact: string; latest: boolean; python?: string }[];
   // The engine is loading, or the picker cannot act. The select stays
   // focusable and ignores changes.
   busy: boolean;
@@ -46,6 +47,12 @@ function isNavigationKey(e: React.KeyboardEvent): boolean {
   return (
     e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey
   );
+}
+
+// "Shiny 1.9.0 · Python 3.12"; the newest adds "(latest)".
+function optionLabel(o: ShinyVersionPicker["options"][number]): string {
+  const shiny = `Shiny ${o.exact}${o.latest ? " (latest)" : ""}`;
+  return o.python ? `${shiny} · Python ${o.python}` : shiny;
 }
 
 function VersionPicker({ picker }: { picker: ShinyVersionPicker }) {
@@ -76,40 +83,36 @@ function VersionPicker({ picker }: { picker: ShinyVersionPicker }) {
       data-balloon-pos="down"
       aria-label="Pick the shiny version the app runs on"
     >
-      <label>
-        <span className="picker-label">Shiny</span>
-        <select
-          className="shiny-version-select"
-          aria-label="Shiny version"
-          value={pending ?? picker.running}
-          aria-disabled={picker.busy ? "true" : undefined}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              commit(pending);
-            } else if (e.key === "Escape") {
-              setPending(null);
-            } else if (isNavigationKey(e)) {
-              navigatingRef.current = true;
-              setTimeout(() => {
-                navigatingRef.current = false;
-              }, 0);
-            }
-          }}
-          onChange={(e) => {
-            if (picker.busy) return;
-            if (navigatingRef.current) setPending(e.target.value);
-            else commit(e.target.value);
-          }}
-          onBlur={() => commit(pending)}
-        >
-          {options.map((o) => (
-            <option key={o.exact} value={o.exact}>
-              {o.exact}
-              {o.latest ? " (latest)" : ""}
-            </option>
-          ))}
-        </select>
-      </label>
+      <select
+        className="shiny-version-select"
+        aria-label="Shiny version"
+        value={pending ?? picker.running}
+        aria-disabled={picker.busy ? "true" : undefined}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            commit(pending);
+          } else if (e.key === "Escape") {
+            setPending(null);
+          } else if (isNavigationKey(e)) {
+            navigatingRef.current = true;
+            setTimeout(() => {
+              navigatingRef.current = false;
+            }, 0);
+          }
+        }}
+        onChange={(e) => {
+          if (picker.busy) return;
+          if (navigatingRef.current) setPending(e.target.value);
+          else commit(e.target.value);
+        }}
+        onBlur={() => commit(pending)}
+      >
+        {options.map((o) => (
+          <option key={o.exact} value={o.exact}>
+            {optionLabel(o)}
+          </option>
+        ))}
+      </select>
     </span>
   );
 }

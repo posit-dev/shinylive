@@ -61,12 +61,6 @@
   font-size: 0.9rem;
 }
 
-.HeaderBar .shiny-version-picker label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35em;
-}
-
 .HeaderBar .shiny-version-select {
   font-size: 0.9rem;
   padding: 0.1rem 0.3rem;

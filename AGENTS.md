@@ -6,7 +6,7 @@ Shinylive runs Shiny apps entirely in the browser: Python apps on Pyodide, R app
 
 ## Commands
 
-Setup (once): `make submodules`, then `make all` (downloads Pyodide and webR, builds the shinywidgets and faicons wheels from the `packages/` submodules, writes one Pyodide lock per bundled shiny version, checks the bundle against `shiny_versions.json`, builds everything). Python tooling lives in `venv/`, which `make` creates.
+Setup (once): `make submodules`, then `make all` (downloads Pyodide and webR, builds wheels from the `packages/` submodules, copies the Pyodide of each earlier shinylive release listed in `shiny_versions.json`, checks the bundle against that file, builds everything). Python tooling lives in `venv/`, which `make` creates.
 
 - `make serve` / `make serve-r` — build, watch `src/`, and serve the Python / R site with live reload
 - `make buildjs` — rebuild only the JS from `src/` (`scripts/build.ts`, esbuild). `--prod` minifies, `--r` makes webR the default engine
@@ -14,13 +14,13 @@ Setup (once): `make submodules`, then `make all` (downloads Pyodide and webR, bu
 - `make test-unit` — jest unit tests (`src/**/*.test.ts` and `.test.tsx`); no build or Python needed
 - `npx jest src/utils.test.ts` / `npx jest -t "name"` — one test file / test name
 - `make test-scripts` — pytest tests for the Python build scripts in `scripts/`; no build needed
-- `make test-deps` — once, installs pytest deps, Shiny from the `packages/py-shiny` submodule (kept at the newest bundled release), and chromium
+- `make test-deps` — once, installs pytest deps, Shiny from the `packages/py-shiny` submodule (the bundled shiny), and chromium
 - `make test-examples`, `make test-examples-intent`, `make test-site`, `make test-loader` — browser tests; need `make all` first
 - `venv/bin/pytest tests/test_site_editor.py -k "name"` — one browser test
 - `EXAMPLES_ENGINE=py|r` and `EXAMPLES_SHARD=1/3` — run part of the example suite
 - `make examples-check-index` — every example on disk must be listed in `examples/index.json`
-- `make update_shiny_versions` — recompute `shiny_versions.json` (the last five shiny minors per language) from PyPI and CRAN
-- `make update_packages_lock` — regenerate `shinylive_lock.json` (one `uv pip compile` resolution per shiny minor) after editing `shinylive_requirements.json` or `shiny_versions.json`
+- `make update_shiny_versions` — recompute `shiny_versions.json`: R from CRAN (the last five minors), Python from `python_releases` plus the bundled shiny in `shinylive_lock.json`
+- `make update_packages_lock` — regenerate `shinylive_lock.json` after editing `shinylive_requirements.json`
 
 Formatting is Prettier with `prettier-plugin-organize-imports`; ESLint config is in `package.json` (note `no-floating-promises` and `consistent-type-imports` are errors).
 
@@ -32,7 +32,7 @@ Formatting is Prettier with `prettier-plugin-organize-imports`; ESLint config is
 
 **Build outputs.** `scripts/build.ts` runs four esbuild contexts: the app (`App.tsx`, `Editor.tsx` → `site/shinylive/`, which is a symlink into `build/shinylive/`), the workers, `codeblock-to-json` (used by Quarto), and the service worker (`build/shinylive-sw.js`). It also regenerates the examples JSON from `examples/` and writes `site/*.html` for the chosen engine. The `_shinylive` make target builds the site twice, once per engine, into `_shinylive/py` and `_shinylive/r`. `export_template/` holds the HTML for `shinylive export`.
 
-**Python packages.** The bundle has one Python package set per shiny minor listed in `shiny_versions.json`, resolved with uv into `shinylive_lock.json` and written as `build/shinylive/pyodide/pyodide-lock-shiny-<minor>.json`. shiny and htmltools come from PyPI; shinywidgets and faicons are built from the `packages/` submodules. Examples have no pin, so they run the newest bundled shiny release, which can lag py-shiny `main`. Check that version before using a newer Shiny API in an example. R apps choose a shiny version only in a build made with `R_SHINY_IMAGE_BASE_URL` set; by default R has one library image.
+**Python packages.** Each shiny version runs on exactly one Pyodide. The build bundles one py-shiny, built from the `packages/py-shiny` submodule (py-shiny `main`, so often a dev build such as `1.9.1.dev30`), on the Pyodide in the `Makefile`, with the wheels pinned in `shinylive_lock.json` (htmltools, shiny, shinywidgets, faicons come from the `packages/` submodules). Older shiny versions keep the Pyodide and packages of the shinylive release that shipped them: `python_releases` in `shiny_versions.json` lists them, and `make shiny_releases` copies each release's Pyodide into `build/shinylive/pyodide-<version>/` for the site only; `make dist`, and so exports and Quarto, carry just the bundled shiny. Examples have no pin, so they run the bundled shiny. Check its version in `shinylive_lock.json` before using a newer Shiny API in an example. See `memory-bank/pythonPackageVersions.md`. R apps choose a shiny version only in a build made with `R_SHINY_IMAGE_BASE_URL` set; by default R has one library image.
 
 **Browser tests.** `tests/` is pytest + Playwright against the built `_shinylive/` over a static server. It does not depend on the Python `shinylive` package, which would be a circular dependency; `tests/export_app.py` assembles static exports from `build/` instead. Every test needs the `examples` or `site` marker. See `tests/README.md` before adding tests.
 

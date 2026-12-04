@@ -41,13 +41,18 @@ def _load(path: Path) -> dict:
         return json.load(f)
 
 
-def _check_lock(name: str, path: Path, exact: str) -> list[str]:
-    """The lock exists, its shiny is `exact`, every dependency it names is in
-    it, and every file it names is next to it."""
+def _check_lock(name: str, path: Path, exact: str, python: str | None) -> list[str]:
+    """The lock exists, its Python is `python` (major.minor), its shiny is
+    `exact`, every dependency it names is in it, and every file it names is
+    next to it."""
     if not path.exists():
         return [f"{name} is missing"]
     problems: list[str] = []
-    packages = _load(path)["packages"]
+    lock = _load(path)
+    found = ".".join(lock["info"]["python"].split(".")[:2])
+    if found != python:
+        problems.append(f"{name}: Python is {found}, shiny_versions.json says {python}")
+    packages = lock["packages"]
     shiny = packages.get("shiny")
     if shiny is None:
         problems.append(f"{name}: no shiny entry")
@@ -76,11 +81,12 @@ def check_python(versions: dict, build_dir: Path) -> list[str]:
         "pyodide/pyodide-lock.json",
         build_dir / "pyodide" / "pyodide-lock.json",
         versions["python"][bundled[0]],
+        versions.get("bundled_python"),
     )
     for minor, release in releases.items():
         folder = f"pyodide-{release['pyodide']}"
         name = f"pyodide-lock-shiny-{minor}.json"
-        problems += _check_lock(f"{folder}/{name}", build_dir / folder / name, release["shiny"])
+        problems += _check_lock(f"{folder}/{name}", build_dir / folder / name, release["shiny"], release.get("python"))
     return problems
 
 

@@ -1,27 +1,39 @@
 ---
 title: Shiny Version Selection
-description: How an app picks one of the bundled shiny versions at runtime. It covers shiny_versions.json, the pin in requirements.txt or DESCRIPTION, the resolver (src/shiny-version.ts), per-version Pyodide locks and webR images with the HEAD-probe fallback, the "requested X, running Y" report, engine restart on re-run, the header-bar picker, the Quarto shiny-version option, and why R is version-unaware unless R_SHINY_IMAGE_BASE_URL is set. Read before changing any of these, App.tsx's engine startup, or shiny_versions.json.
+description: How an app picks one of the available shiny versions at runtime. It covers shiny_versions.json (python, bundled_python, python_releases, r), how a py-shiny dev build is listed and matched, the pin in requirements.txt or DESCRIPTION, the resolver (src/shiny-version.ts), the Pyodide folders of earlier releases and the per-version webR images with the HEAD-probe fallback, the "requested X, running Y" report, engine restart on re-run, the header-bar picker and its "Shiny x · Python y" labels, the Quarto shiny-version option, and why R is version-unaware unless R_SHINY_IMAGE_BASE_URL is set. Read before changing any of these, App.tsx's engine startup, or shiny_versions.json.
 ---
 
 # Shiny Version Selection
 
-A build bundles several Python shiny versions: the newest patch release of each of the last five
-minor versions. It bundles the same window of R shiny versions only when it is built with
+Each Python shiny version runs on exactly one Pyodide. A build bundles one py-shiny (the
+`packages/py-shiny` submodule, py-shiny `main`) on its own Pyodide, and the site adds older
+versions by copying in the Pyodide of the shinylive releases that shipped them. Today that is the
+newest patch of 1.5 to 1.9, all on Pyodide 0.27.7. Exports and Quarto have only the bundled
+shiny. R gets the newest patch of each of the last five CRAN minors only when built with
 `R_SHINY_IMAGE_BASE_URL` set; otherwise R has one library image and ignores pins. An app
 chooses one by pinning shiny in its own dependency file. One engine runs per page, so the
 version is chosen before the engine starts, and a re-run that needs another version restarts the
 engine.
 
-How the Python package sets are built is in `pythonPackageVersions.md`; the Makefile side is in
+How the bundled Python packages are built and the release folders are copied is in
+`pythonPackageVersions.md`; the Makefile side is in
 `buildPipeline.md`; the engines themselves are in `pythonEngine.md` and `rEngine.md`.
 
 ## The version list
 
-- `shiny_versions.json` (repo root, tracked) — `{"python": {minor: exact}, "r": {minor: exact}}`,
-  newest first. `scripts/update_shiny_versions.py` (`make update_shiny_versions`) recomputes it
-  from the PyPI release list and the CRAN timeline (crandb.r-pkg.org): release versions only
-  (`x.y.z`, plus CRAN's four-part patch releases; no dev builds or pre-releases, no fully yanked
-  PyPI releases), `WINDOW = 5` minors. `--check` exits 1 when the file is stale. The script is stdlib-only.
+- `shiny_versions.json` (repo root, tracked) — `python` and `r` (`{minor: exact}`, newest first),
+  `python_releases` (`{minor: {release, shiny, pyodide, python}}`, hand-edited; see
+  `pythonPackageVersions.md`), and `bundled_python` (the bundled Pyodide's Python, e.g. `"3.14"`). `scripts/update_shiny_versions.py` (`make update_shiny_versions`,
+  stdlib-only) writes it:
+  - `r`: from the CRAN timeline (crandb.r-pkg.org), release versions only (`x.y.z`, plus CRAN's
+    four-part patch releases; no dev builds or pre-releases), `WINDOW = 5` minors.
+  - `python`: every `python_releases` entry, plus the bundled shiny read from
+    `shinylive_lock.json`. A dev build is listed under the next minor, because it is the next
+    release in the making: `1.9.1.dev30` is `"1.10"`. The script stops with an error when that key
+    is already a release's key.
+  - `--python` refreshes only `python` and keeps `r`, with no network; `make all` runs it as the
+    `shiny_versions_python` target, after `update_packages_lock_local`. `--check` exits 1 when the
+    file is stale.
 - The runtime imports the file in `src/shiny-version.ts`, so esbuild bundles it into
   `shinylive.js` and nothing is fetched at startup. The Makefile also copies it to
   `build/shinylive/shiny_versions.json`.
@@ -47,6 +59,10 @@ the pin line to micropip: it skips any name already installed, and shiny always 
 Pure functions, no I/O. The result is `{minor, exact, requested, note}`.
 
 - No pin, or a shiny line with no version: the newest bundled version.
+- Versions compare by their leading numeric parts (`parts()` stops at the first part that is not a
+  number), so `1.9.1.dev30` compares as `1.9.1`. Range clauses treat a dev build as
+  `<listed minor>.0`: `1.9.1.dev30` listed as `1.10` matches `>=1.10`, `<2`, and `==1.10.*`, but
+  not `<1.10` or `==1.9.*`.
 - An unreadable line: the newest, with a note that quotes the line.
 - A single `==` clause picks a minor directly. `==1.6`, `==1.6.*`, and `==1.6.3` all mean the 1.6
   line and run its bundled patch. A minor outside the window runs the oldest bundled version (for
@@ -69,17 +85,20 @@ which passes the minor to `ensurePyodideProxyHandlePromise` or `ensureWebRProxyH
 
 The engine then loads the files for that minor, with a fallback:
 
-- Python: `initPyodide` passes `lockFileURL` to `loadPyodide`. For the newest minor it uses
-  `pyodide-lock.json` directly, since that file is a copy of the newest lock. For any other minor it
-  sends a HEAD request (`assetExists` in `src/engine-load-guard.ts`) for
-  `pyodide-lock-shiny-<minor>.json`, and uses `pyodide-lock.json` if the request fails.
+- Python: for the bundled minor, `initPyodide` uses `pyodide/` and its `pyodide-lock.json` with no
+  probe. For a minor that `pythonRelease(minor)` finds in `python_releases`, it sends a HEAD request
+  (`assetExists` in `src/engine-load-guard.ts`) for
+  `pyodide-<pyodide>/pyodide-lock-shiny-<minor>.json`. If it is there, that folder is the
+  `indexURL`, that file the `lockFileURL`, and the folder's `pyodide.mjs` the `loaderURL`
+  (`pythonEngine.md`). If not, it falls back to `pyodide/` and the bundled shiny.
 - R (version-aware builds only): `initWebR` mounts `webr/shiny-<minor>/library.data.gz` the same
   way, falling back to `webr/library.data.gz`. webR's `mount()` reads the `.js.metadata` file next
   to the image.
 
 A failed probe is a 404, which Chromium logs on the console as "Failed to load resource". An export
-with one version's lock under the default name (the shape `tests/export_app.py` builds) takes the
-fallback on every start of a pinned app whose minor is not the newest.
+or Quarto page has no `pyodide-<version>/` folders (`make dist` drops them, and
+`tests/export_app.py` builds the same shape), so a Python app pinned to a release version takes the
+fallback on every start, runs the bundled shiny, and prints `requested shiny X, running Y`.
 
 After startup the engine reports the version it really loaded: `importlib.metadata.version("shiny")`
 in Python (this avoids importing shiny at startup) and `utils::packageVersion("shiny")` in R. It is
@@ -93,8 +112,8 @@ send them to `console.warn` with a `[shinylive]` prefix.
   depends only on the files, so an export prints the same note as a full bundle.
 - The version line, from `shinyVersionMessage`: `requested shiny X, running Y` whenever the version
   the engine loaded differs from the requested or resolved one. It compares against the loaded
-  version, so it also reports a probe fallback, or an export whose lock does not match the app's
-  current pin.
+  version, so it also reports a probe fallback, such as an export of an app pinned to a release
+  version.
 
 The source of each function lists the exact cases.
 
@@ -115,7 +134,8 @@ Every run goes through `runAppWithVersion` in `App.tsx`, which resolves the curr
   the new minor, and store the new promise in React state. `usePyodide` / `useWebR` drop back to a
   not-ready handle when the promise changes. The Viewer's effect cleanup disposes its service
   worker registration, and the new Viewer registers a fresh `app_<id>` path. When the new viewer
-  reports ready, the files run on it.
+  reports ready, the files run on it. The new worker can start another Pyodide version (for
+  example the bundled one after a release's 0.27.7), so no page reload is needed.
 
 Runs are serialized through `restartInFlightRef`: a run or stop requested during a restart
 waits for it. A restart whose engine fails (`initError`, or a rejected promise) rejects, so later
@@ -131,7 +151,10 @@ does that only when the `showVersionPicker` run option is set and the engine is 
 `editor/` and `examples/` pages in `site_template/` set it; the `app/` page, Quarto, and exports
 do not. Layout alone cannot gate it, because a Quarto block can produce `editor-terminal-viewer`.
 
-- Options are the bundled exact versions, newest first, with the newest marked "(latest)". The
+- Options are the exact versions in `python` (or `r`), newest first, labeled
+  `Shiny 1.9.0 · Python 3.12` (`pythonVersionOf(minor)`; R options have no Python part), with the
+  newest (for Python, the bundled shiny, which can be a dev build) marked "(latest)". There is no
+  text label beside the select; its `aria-label` is "Shiny version". The
   value is the loaded version once the engine is ready, else the bundled version of the minor the
   engine is starting; a running version that is not in the list is added at the top.
 - While the engine loads it has `aria-disabled="true"` (`busy`) and ignores changes. It is not
@@ -189,10 +212,12 @@ or notice.
 
 ## Tests
 
-- jest: `src/shiny-version.test.ts` (parsing and the shared fixture), `src/shiny-version-pin.test.ts`
+- jest: `src/shiny-version.test.ts` (parsing, the shared fixture, dev build matching, and
+  `pythonRelease`), `src/shiny-version-pin.test.ts`
   (pin writing and the Quarto option), `src/Components/HeaderBar.test.tsx` (the picker).
 - Browser: `tests/test_site_shiny_version.py` (marker `site`, so it runs in `make test-site`). It
-  covers every bundled Python version, the lock fallback, an export of a pinned app, the picker
+  covers every listed Python version, the lock fallback, an export of an app pinned to a release
+  version (it runs the bundled shiny with a warning), the picker
   (including the `#code=` rewrite on `examples/` and a following unpinned example), restart and
   retry after a failed restart or a failed first load, `?webworker=0` on a page that reloads and on
   a Quarto page that keeps the engine, the Quarto option and its startup note, and two apps on one

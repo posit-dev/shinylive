@@ -127,6 +127,22 @@ jobs:
         run: |
           make submodules
 
+      # The Pyodide of each earlier release in shiny_versions.json's
+      # python_releases comes from that release's archive (about 400 MB each).
+      # The key covers only the release tags, so other edits to
+      # shiny_versions.json reuse the cache.
+      - name: Key the shinylive release archive cache
+        id: releases-key
+        run: |
+          echo "key=$(jq -c '[.python_releases[].release] | unique' shiny_versions.json | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the shinylive release archives
+        uses: actions/cache@v4
+        with:
+          path: downloads/shinylive-*.tar.gz
+          key: shinylive-releases-${{ steps.releases-key.outputs.key }}
+          restore-keys: shinylive-releases-
+
       - name: Build shinylive
         env:
           GOOGLE_TAG_MANAGER_ID: "GTM-KHBDBW7"

@@ -11,7 +11,7 @@
 	packages \
 	clean-packages clean distclean \
 	examples-check-index type-check lint format-check \
-	update_shiny_versions shiny_versions_python test-scripts \
+	update_shiny_versions shiny_versions_python shiny_releases test-scripts \
 	test-deps test-unit test-unit-coverage \
 	test-examples test-examples-intent test-site test-loader webr \
 	_shinylive
@@ -130,6 +130,7 @@ all: node_modules \
 	$(BUILD_DIR)/shinylive/shiny_versions.json \
 	retrieve_packages \
 	update_pyodide_lock_json \
+	shiny_releases \
 	check_shiny_bundle \
 	create_typeshed_json \
 	copy_pyright \
@@ -139,12 +140,14 @@ all: node_modules \
 
 ## Build shinylive distribution .tar.gz file
 # A copy of build/, so that dropping the packages pyodide-lock.json does not list
-# leaves build/ whole.
+# leaves build/ whole. The copy also drops the Pyodide folders of earlier
+# releases (pyodide-<version>/): the assets release carries one py-shiny.
 dist: buildjs $(PYBIN)
 	$(PYBIN)/pip install -r requirements-dev.txt
 	mkdir -p $(DIST_DIR)
 	rm -rf shinylive-$(SHINYLIVE_VERSION)
 	cp -LR $(BUILD_DIR) shinylive-$(SHINYLIVE_VERSION)
+	rm -rf shinylive-$(SHINYLIVE_VERSION)/shinylive/pyodide-[0-9]*
 	. $(PYBIN)/activate && scripts/pyodide_packages.py prune_unlisted_packages shinylive-$(SHINYLIVE_VERSION)/shinylive/pyodide
 	tar -czvf $(DIST_DIR)/shinylive-$(SHINYLIVE_VERSION).tar.gz shinylive-$(SHINYLIVE_VERSION)
 	rm -rf shinylive-$(SHINYLIVE_VERSION)
@@ -422,6 +425,12 @@ update_shiny_versions:
 # Lists the bundled py-shiny (from shinylive_lock.json) next to the releases.
 shiny_versions_python:
 	python3 scripts/update_shiny_versions.py --python
+
+# The Pyodide files of the releases in shiny_versions.json's python_releases go
+# into build/shinylive/pyodide-<version>/ (site only, not dist).
+## Copy the Pyodide of earlier shinylive releases into the site build
+shiny_releases: $(PYBIN)
+	. $(PYBIN)/activate && scripts/fetch_shiny_releases.py
 
 ## Type-check everything, including the unit tests (swc does not check types)
 type-check: node_modules

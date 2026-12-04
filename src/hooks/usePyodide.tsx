@@ -3,7 +3,7 @@ import { assetExists, checkEngineAssetReachable } from "../engine-load-guard";
 import { loadStatusStore } from "../load-status";
 import type { ProxyType, PyodideProxy } from "../pyodide-proxy";
 import { loadPyodideProxy } from "../pyodide-proxy";
-import { bundledShinyVersions, newestBundled } from "../shiny-version";
+import { pythonRelease } from "../shiny-version";
 import * as utils from "../utils";
 
 export type PyodideProxyHandle =
@@ -49,7 +49,30 @@ export async function initPyodide({
 
   const status = loadStatusStore("python");
 
-  const baseUrl = utils.currentScriptDir() + "/pyodide/";
+  // The bundled shiny runs on pyodide/. A shiny from an earlier release runs
+  // on that release's Pyodide, which the site build copies into
+  // pyodide-<version>/ with one lock per shiny minor. An export or Quarto page
+  // has only pyodide/, so it falls back there; the version check in App.tsx
+  // reports when the fallback is not the version the app asked for.
+  const scriptDir = utils.currentScriptDir() + "/";
+  let baseUrl = scriptDir + "pyodide/";
+  let lockFileURL = baseUrl + "pyodide-lock.json";
+  let loaderURL: string | undefined;
+  const release = pythonRelease(shinyMinor);
+  if (release) {
+    const releaseDir = `${scriptDir}pyodide-${release.pyodide}/`;
+    const releaseLock = pyodideLockUrl(releaseDir, shinyMinor);
+    if (await assetExists(releaseLock)) {
+      baseUrl = releaseDir;
+      lockFileURL = releaseLock;
+      // The bundled loader only starts the bundled Pyodide.
+      loaderURL = releaseDir + "pyodide.mjs";
+    }
+  }
+
+  // Pyodide 314 resolves package files against the lock's URL with new URL(),
+  // so the lock URL must be absolute; scriptDir is only a path.
+  lockFileURL = new URL(lockFileURL, globalThis.location.href).href;
 
   status.set("engine-download");
   // Checked because loadPyodide() hangs rather than failing when the wasm is
@@ -58,23 +81,8 @@ export async function initPyodide({
   const unreachable = await checkEngineAssetReachable("python", baseUrl);
   if (unreachable) throw new Error(unreachable);
 
-  // The per-version lock, if this bundle has it. An export includes one lock
-  // under the default name, so the fallback is the normal path there; the
-  // version check in App.tsx reports if the fallback is not the version the
-  // app asked for. pyodide-lock.json is a copy of the newest version's lock,
-  // so the newest version loads it without a probe.
-  const defaultLock = baseUrl + "pyodide-lock.json";
-  let lockFileURL = defaultLock;
-  if (shinyMinor !== newestBundled(bundledShinyVersions("python")).minor) {
-    const versionedLock = pyodideLockUrl(baseUrl, shinyMinor);
-    if (await assetExists(versionedLock)) lockFileURL = versionedLock;
-  }
-  // Pyodide 314 resolves package files against the lock's URL with new URL(),
-  // so the lock URL must be absolute; baseUrl is only a path.
-  lockFileURL = new URL(lockFileURL, globalThis.location.href).href;
-
   const pyodideProxy = await loadPyodideProxy(
-    { type: proxyType, indexURL: baseUrl, lockFileURL },
+    { type: proxyType, indexURL: baseUrl, lockFileURL, loaderURL },
     stdout,
     stderr,
   );

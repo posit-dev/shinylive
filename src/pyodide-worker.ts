@@ -3,9 +3,13 @@ import { makeRequest } from "./messageporthttp";
 import { openChannel } from "./messageportwebsocket-channel";
 import { errorToPostableErrorObject } from "./postable-error";
 import type { LoadPyodideConfig, PyUtils, ResultType } from "./pyodide-proxy";
-import { processReturnValue, setupPythonEnv } from "./pyodide-proxy";
+import {
+  loadPyodideFrom,
+  processReturnValue,
+  setupPythonEnv,
+} from "./pyodide-proxy";
 import type { PyIterable } from "./pyodide/ffi";
-import { loadPyodide } from "./pyodide/pyodide";
+import type { loadPyodide } from "./pyodide/pyodide";
 
 type Pyodide = Awaited<ReturnType<typeof loadPyodide>>;
 
@@ -132,7 +136,7 @@ self.onmessage = async function (e: MessageEvent): Promise<void> {
         pyodideStatus = "loading";
 
         try {
-          pyodide = await loadPyodide({
+          pyodide = await loadPyodideFrom({
             ...msg.config,
             stdout: self.stdout_callback,
             stderr: self.stderr_callback,

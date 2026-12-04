@@ -1,6 +1,6 @@
 ---
 title: Build Pipeline
-description: What `make all`, `scripts/build.ts`, `make dist`, and `_shinylive` actually do, where Pyodide, webR, and the per-shiny-version locks and library images come from, what `R_SHINY_IMAGE_BASE_URL` switches on, and how build/, site/, and _shinylive/ relate. Read before changing the Makefile or build.ts, bumping Pyodide or webR, or when a build output is missing or stale.
+description: What `make all`, `scripts/build.ts`, `make dist`, and `_shinylive` actually do, where Pyodide, webR, the Pyodide folders of earlier shinylive releases, and the per-shiny-version R library images come from, what `R_SHINY_IMAGE_BASE_URL` switches on, and how build/, site/, and _shinylive/ relate. Read before changing the Makefile or build.ts, bumping Pyodide or webR, or when a build output is missing or stale.
 ---
 
 # Build Pipeline
@@ -12,8 +12,8 @@ bottom:
 
 1. `node_modules` — `npm ci`, only when `package.json` is newer.
 2. `build/shinylive/style-resets.css` — copied from `src/style-resets.css`.
-3. `build/shinylive/shiny_versions.json` and `build/shinylive/shiny_version_cases.json` — copied
-   from the repo root (see `shinyVersions.md`).
+3. `build/shinylive/shiny_version_cases.json` — copied from the repo root (see
+   `shinyVersions.md`).
 4. `build/shinylive/pyodide` — downloads `pyodide-$(PYODIDE_VERSION).tar.bz2` from the Pyodide
    GitHub release into `downloads/`, then untars it into `build/shinylive/` (the tarball's top
    folder is `pyodide/`). `*test*.tar` and `node_modules` are left out.
@@ -30,22 +30,30 @@ bottom:
 6. `pyodide_js` — copies `pyodide.mjs` to `src/pyodide/pyodide.js`, plus `pyodide.d.ts` and
    `ffi.d.ts`. These three files are tracked in git, so a Pyodide bump shows up as a diff in
    `src/pyodide/`. `scripts/build.ts` bundles them into the app and worker.
-7. `pyodide_packages_local` — copies the shinywidgets, faicons, and libsass wheels from
-   `packages/` into `build/shinylive/pyodide/`. Each copy depends on the wheel in `packages/`, so a
-   missing wheel is built (or, for libsass, downloaded) here. shiny and htmltools come from PyPI.
-8. `update_packages_lock_local`, `retrieve_packages`, `update_pyodide_lock_json` — the Python
-   package steps, which write one `pyodide-lock-shiny-<minor>.json` per bundled shiny minor and
-   copy the newest to `pyodide-lock.json`. See `pythonPackageVersions.md`.
-9. `check_shiny_bundle` — `scripts/check_shiny_bundle.py` checks the locks and wheels (and, with
-   `R_SHINY_IMAGE_BASE_URL` set, the per-minor images) against `shiny_versions.json`, and fails
-   the build on any mismatch.
-10. `create_typeshed_json` and `copy_pyright` — the editor's type checker (below).
-11. `build/export_template/index.html` and `build/export_template/edit/index.html` — copied from
+7. `pyodide_packages_local` — copies the htmltools, shiny, shinywidgets, faicons, and libsass
+   wheels from `packages/` into `build/shinylive/pyodide/`. Each copy depends on the wheel in
+   `packages/`, so a missing wheel is built (or, for libsass, downloaded) here.
+8. `update_packages_lock_local` — refreshes the local entries in `shinylive_lock.json`.
+9. `shiny_versions_python` — `scripts/update_shiny_versions.py --python` lists the bundled shiny
+   from the lock in `shiny_versions.json` (no network). Then
+   `build/shinylive/shiny_versions.json` is copied from the repo root.
+10. `retrieve_packages`, `update_pyodide_lock_json` — fetch the lock's wheels and write
+    `pyodide/pyodide-lock.json`. See `pythonPackageVersions.md`.
+11. `shiny_releases` — `scripts/fetch_shiny_releases.py` copies the Pyodide of each
+    `python_releases` entry into `build/shinylive/pyodide-<pyodide>/`, with one
+    `pyodide-lock-shiny-<minor>.json` per release (downloads `shinylive-<version>.tar.gz` into
+    `downloads/` the first time). See `pythonPackageVersions.md`.
+12. `check_shiny_bundle` — `scripts/check_shiny_bundle.py` checks the locks and files (and, with
+    `R_SHINY_IMAGE_BASE_URL` set, the per-minor images) against `shiny_versions.json`, and fails
+    the build on any mismatch.
+13. `create_typeshed_json` and `copy_pyright` — the editor's type checker (below).
+14. `build/export_template/index.html` and `build/export_template/edit/index.html` — copied from
     `export_template/`.
-12. `_shinylive` — the only step that runs `scripts/build.ts`: `buildjs-prod`, then
+15. `_shinylive` — the only step that runs `scripts/build.ts`: `buildjs-prod`, then
     `cp -Lr site/. _shinylive/py`; then `buildjs-prod-r`, then `cp -Lr site/. _shinylive/r`.
-    After each copy, `prune_unlisted_packages` drops the wheels and zips that none of that
-    copy's Pyodide locks (`pyodide-lock.json` and `pyodide-lock-shiny-<minor>.json`) list.
+    After each copy, `prune_unlisted_packages` drops the wheels and zips in the copy's `pyodide/`
+    that its `pyodide-lock.json` does not list. The `pyodide-<version>/` folders are copied as
+    they are.
 
 Versions live at the top of the `Makefile`: `PYODIDE_VERSION`, `R_SHINY_VERSION` (the single R
 image used when `R_SHINY_IMAGE_BASE_URL` is empty), and `LIBSASS_WHEEL`. The webR version is the
@@ -59,18 +67,21 @@ no `webr/shiny-<minor>/` images.
 ## What `make all` does not do
 
 - `make submodules` — must be run first, or the wheel versions come out empty.
-- `make packages` — runs `clean-packages` and rebuilds the shinywidgets and faicons wheels.
+- `make packages` — runs `clean-packages` and rebuilds the htmltools, shiny, shinywidgets, and
+  faicons wheels.
   `make all` only builds a wheel when the file for the current version is missing, so new
   submodule code with an unchanged version keeps the old wheel. Run `make packages` after
   updating a submodule.
-- `make update_packages_lock` — the full resolution of every minor's package set with uv. Run it
-  after editing `shinylive_requirements.json` or `shiny_versions.json`; `make all` fails on a lock
-  whose minor is not listed, and `check_shiny_bundle` reports a listed minor with no lock.
-- `make update_shiny_versions` — recomputes `shiny_versions.json` from PyPI and CRAN.
+- `make update_packages_lock` — regenerates all of `shinylive_lock.json` from
+  `shinylive_requirements.json`, with PyPI packages at the version each entry names (`latest` or
+  exact). Run it after editing
+  `shinylive_requirements.json`.
+- `make update_shiny_versions` — recomputes `shiny_versions.json`, including the R window from
+  CRAN. `make all` only refreshes the Python entries.
 - `make dist`, `make test-deps`, `make test-scripts`, and the other tests.
 
-`make all` does change tracked files: `shinylive_lock.json` (via `update_packages_lock_local`) and
-`src/pyodide/*`.
+`make all` does change tracked files: `shinylive_lock.json` (via `update_packages_lock_local`),
+`shiny_versions.json` (via `shiny_versions_python`), and `src/pyodide/*`.
 
 ## `scripts/build.ts`
 
@@ -130,15 +141,16 @@ after one second if no page has connected.
 
 ## Directory layout
 
-- `build/` — the real output (git-ignored): `shinylive/` (bundles, `pyodide/` with the
-  per-version `pyodide-lock-shiny-<minor>.json` files, `webr/` with any `shiny-<minor>/` images,
+- `build/` — the real output (git-ignored): `shinylive/` (bundles, `pyodide/` with the bundled
+  shiny, `pyodide-<version>/` for earlier releases, `webr/` with any `shiny-<minor>/` images,
   `pyright/`, `examples.json`, `shiny_versions.json`, `shiny_version_cases.json`, CSS),
   `shinylive-sw.js`, `scripts/`, `export_template/`.
 - `site/` — tracked except the generated `*/index.html`. `site/shinylive` and
   `site/shinylive-sw.js` are tracked symlinks into `build/`.
 - `_shinylive/` — the deploy folder. Only `_redirects` and `favicon.ico` are tracked; `py/` and `r/`
   are full copies of `site/` with symlinks resolved (`cp -L`), so each has its own Pyodide, webR,
-  and every bundled shiny version, minus the wheels and zips that no Pyodide lock lists.
+  and every listed shiny version (including the `pyodide-<version>/` folders, about 700 MB for
+  0.27.7), minus the wheels and zips in `pyodide/` that its lock does not list.
   `build/scripts/` and `build/export_template/` are not in it.
 - `export_template/` — the HTML that the Python and R `shinylive export` commands fill in
   (`{{REL_PATH}}`, `{{APP_ENGINE}}`, `{{#title}}`, `include_in_head`, ...). `edit/index.html`
@@ -147,11 +159,12 @@ after one second if no page has connected.
 ## `make dist`
 
 `dist` depends on `buildjs` (a non-minified, Python-default build), not on `all`. It copies
-`build/` to `shinylive-$(SHINYLIVE_VERSION)/` (`cp -LR`), runs `prune_unlisted_packages` on the
-copy's `shinylive/pyodide/`, tars the copy into `dist/shinylive-<version>.tar.gz`, and removes the
-copy. The copy is git-ignored, in case a failed run leaves it behind. So the tarball is `build/`
-minus the wheels and zips that no Pyodide lock lists (see `pythonPackageVersions.md`), and needs
-a prior `make all` for Pyodide, webR, the wheels, and the per-version locks. `build.yml` runs it only on a
+`build/` to `shinylive-$(SHINYLIVE_VERSION)/` (`cp -LR`), deletes the copy's
+`shinylive/pyodide-[0-9]*` folders, runs `prune_unlisted_packages` on the copy's
+`shinylive/pyodide/`, tars the copy into `dist/shinylive-<version>.tar.gz`, and removes the copy.
+The copy is git-ignored, in case a failed run leaves it behind. So the tarball is `build/` with one
+py-shiny (the bundled one), minus the wheels and zips that `pyodide-lock.json` does not list (see
+`pythonPackageVersions.md`), and needs a prior `make all` for Pyodide, webR, and the wheels. `build.yml` runs it only on a
 release, after checking that the tag matches `package.json`'s version.
 
 ## Editor type checking
@@ -164,6 +177,6 @@ release, after checking that the tag matches `package.json`'s version.
 - `copy_pyright` copies `src/pyright/` (a prebuilt browser `pyright.worker.js` from the
   `pyright-browser` branch of posit-dev/pyright; see `src/pyright/README.md`) into
   `build/shinylive/pyright/`. `src/language-server/pyright-client.ts` loads both files.
-- `PYODIDE_PYTHON_VERSION` in `create_typeshed.py`, `PYODIDE_PYTHON_VERSION` and
-  `UV_PYTHON_PLATFORM` in `scripts/pyodide_packages.py`, and the Python tag in `LIBSASS_WHEEL` must
-  be changed by hand when a Pyodide bump changes the Python version or platform tag.
+- `PYODIDE_PYTHON_VERSION` in `create_typeshed.py` and the Python tag in `LIBSASS_WHEEL` must be
+  changed by hand when a Pyodide bump changes the Python version or platform tag. A Pyodide bump
+  does not touch the `pyodide-<version>/` folders of earlier releases.
