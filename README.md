@@ -1,14 +1,13 @@
-Shinylive
-==========
+# Shinylive
 
 Code for deploying Shiny applications that will run completely in the browser, using Pyodide and webR (Python and R compiled to WebAssembly).
 
-* Current semi-stable version (deployed from `deploy` branch of this repo):
-    * R: https://shinylive.io/r/examples/
-    * Python: https://shinylive.io/py/examples/
-* Latest dev version (deployed from `main` branch of this repo):
-    * R: https://posit-dev.github.io/shinylive/r/examples/
-    * Python: https://posit-dev.github.io/shinylive/py/examples/
+- Current semi-stable version (deployed from `deploy` branch of this repo):
+  - R: https://shinylive.io/r/examples/
+  - Python: https://shinylive.io/py/examples/
+- Latest dev version (deployed from `main` branch of this repo):
+  - R: https://posit-dev.github.io/shinylive/r/examples/
+  - Python: https://posit-dev.github.io/shinylive/py/examples/
 
 ## Prerequisites
 
@@ -48,7 +47,6 @@ To build the shinylive.tar.gz distribution file:
 make dist
 ```
 
-
 You may occasionally need to clean out the built artifacts and rebuild:
 
 ```sh
@@ -56,7 +54,6 @@ make clean
 make submodules
 make all
 ```
-
 
 You can see many of the `make` targets by just running `make`:
 
@@ -139,7 +136,7 @@ if (thisCannotHappen) {
 }
 ```
 
-Note the dialect. Coverage runs through v8, so it honours c8's `/* c8 ignore next */` and `/* v8 ignore next */` (plus `start`/`stop` to bracket a region), and *not* istanbul's `/* istanbul ignore next */`, which is silently ignored. It has to be a `/* */` block comment; `//` does not work.
+Note the dialect. Coverage runs through v8, so it honours c8's `/* c8 ignore next */` and `/* v8 ignore next */` (plus `start`/`stop` to bracket a region), and _not_ istanbul's `/* istanbul ignore next */`, which is silently ignored. It has to be a `/* */` block comment; `//` does not work.
 
 Read the number for its direction, not its size. Coverage is collected only for the files the tests load, so the total moves as files enter and leave the suite -- the per-file deltas are the reliable part. It also says nothing about the roughly 85% of `src/` that is React, the editor and the engine proxies, which the app tests below cover instead.
 
@@ -175,7 +172,6 @@ If you add a package to `shinylive_requirements.json`, or want to update package
 ```
 make update_packages_lock
 ```
-
 
 ## File overview
 

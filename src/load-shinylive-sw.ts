@@ -20,7 +20,7 @@ if (
 // this script's directory.
 let serviceWorkerDir: string;
 const shinyliveMetaTag = document.querySelector(
-  'meta[name="shinylive:serviceworker_dir"]'
+  'meta[name="shinylive:serviceworker_dir"]',
 );
 if (shinyliveMetaTag !== null) {
   serviceWorkerDir = (shinyliveMetaTag as HTMLMetaElement).content;

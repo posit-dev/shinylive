@@ -19,12 +19,12 @@ export {};
       // Infer app name from path: "/foo/app_abc123/"" => "app_abc123"
       appName: window.location.pathname.replace(
         new RegExp(".*/([^/]+)/$"),
-        "$1"
+        "$1",
       ),
       path: "/websocket/",
     },
     "*",
-    [channel.port2]
+    [channel.port2],
   );
   return new MessagePortWebSocket(channel.port1);
 };

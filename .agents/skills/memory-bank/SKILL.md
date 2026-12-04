@@ -45,6 +45,7 @@ Discovery is complete when each area under investigation has applicable sections
 ## Updating documents
 
 Update memory-bank files when:
+
 - Discovering new architectural patterns that should be documented
 - After implementing significant changes to core architecture
 - When the user requests an update
@@ -55,5 +56,6 @@ When updating, keep the YAML frontmatter `title` and `description` in sync with 
 ## Creating new documents
 
 When creating a new memory-bank file:
+
 1. Use **camelCase** naming (e.g., `newFeatureSystem.md`)
 2. Add YAML frontmatter with `title` and `description`, each on one line (the catalog script reads only one-line `key: value` pairs)

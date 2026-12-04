@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
 import fs from "fs";
+import { parseArgs } from "node:util";
 import path from "path";
 import { fileURLToPath } from "url";
-import { parseArgs } from "node:util";
 
 // Frontmatter is one-line `key: value` pairs, so no YAML dependency is needed.
 // This lets the script run before `npm ci`.
@@ -30,13 +30,16 @@ function readDocument(file) {
     meta: meta && typeof meta === "object" ? meta : {},
     lines,
     byteOffsets,
-    frontmatterLines: frontmatter ? (frontmatter[0].match(/[^\n]*\n|[^\n]+$/g) ?? []).length : 0,
+    frontmatterLines: frontmatter
+      ? (frontmatter[0].match(/[^\n]*\n|[^\n]+$/g) ?? []).length
+      : 0,
   };
 }
 
 function printSummary(file, document) {
   const { meta, lines, byteOffsets } = document;
-  const title = typeof meta.title === "string" ? meta.title : path.basename(file);
+  const title =
+    typeof meta.title === "string" ? meta.title : path.basename(file);
   console.log(`## ${title} (${file})`);
   console.log(`${lines.length} lines; ${byteOffsets.at(-1)} UTF-8 bytes`);
   if (typeof meta.description === "string" && meta.description) {
@@ -54,7 +57,12 @@ function printOutline(document) {
     const text = lines[i].replace(/\r?\n$/, "");
     const marker = text.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
     if (fence) {
-      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) {
+      if (
+        marker &&
+        marker[1][0] === fence[0] &&
+        marker[1].length >= fence.length &&
+        !marker[2].trim()
+      ) {
         fence = null;
       }
       continue;
@@ -74,34 +82,59 @@ function printOutline(document) {
   }
 
   if (headings.length === 0) {
-    console.log("No # headings found. Use a targeted text search or bounded line read.");
+    console.log(
+      "No # headings found. Use a targeted text search or bounded line read.",
+    );
     return;
   }
-  console.log("Inclusive line ranges include subsections, ending before the next heading of equal or higher level.");
-  console.log("Parent and child ranges overlap; choose the smallest relevant section.");
+  console.log(
+    "Inclusive line ranges include subsections, ending before the next heading of equal or higher level.",
+  );
+  console.log(
+    "Parent and child ranges overlap; choose the smallest relevant section.",
+  );
   for (let i = 0; i < headings.length; i++) {
     const heading = headings[i];
-    const next = headings.slice(i + 1).find((candidate) => candidate.level <= heading.level);
+    const next = headings
+      .slice(i + 1)
+      .find((candidate) => candidate.level <= heading.level);
     const end = next ? next.start - 1 : lines.length;
     const bytes = byteOffsets[end] - byteOffsets[heading.start - 1];
-    console.log(`${heading.start}-${end} | ${bytes} bytes | ${"#".repeat(heading.level)} ${heading.title}`);
+    console.log(
+      `${heading.start}-${end} | ${bytes} bytes | ${"#".repeat(
+        heading.level,
+      )} ${heading.title}`,
+    );
   }
 }
 
 function main() {
   const { values, positionals } = parseArgs({
-    options: { outline: { type: "string" }, help: { type: "boolean", short: "h" } },
+    options: {
+      outline: { type: "string" },
+      help: { type: "boolean", short: "h" },
+    },
     allowPositionals: true,
   });
   if (values.help) {
-    console.log("Usage: node list_memory_bank.mjs [memory-bank-directory] [--outline file.md]");
-    console.log("Default: catalog with titles, descriptions, line counts, and UTF-8 byte sizes.");
-    console.log("--outline: # headings (H1-H6) with line ranges and sizes; skips frontmatter and fenced code.");
-    console.log("Outline paths are relative to the selected memory bank, or absolute.");
+    console.log(
+      "Usage: node list_memory_bank.mjs [memory-bank-directory] [--outline file.md]",
+    );
+    console.log(
+      "Default: catalog with titles, descriptions, line counts, and UTF-8 byte sizes.",
+    );
+    console.log(
+      "--outline: # headings (H1-H6) with line ranges and sizes; skips frontmatter and fenced code.",
+    );
+    console.log(
+      "Outline paths are relative to the selected memory bank, or absolute.",
+    );
     return;
   }
   if (positionals.length > 1) {
-    throw new Error("Expected at most one memory-bank directory. Use --help for usage.");
+    throw new Error(
+      "Expected at most one memory-bank directory. Use --help for usage.",
+    );
   }
   const directory = path.dirname(fileURLToPath(import.meta.url));
   const memoryBank = positionals[0]
@@ -120,7 +153,8 @@ function main() {
   }
 
   console.log(`Memory bank: ${memoryBank}\n`);
-  const files = fs.readdirSync(memoryBank, { withFileTypes: true })
+  const files = fs
+    .readdirSync(memoryBank, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
     .map((entry) => entry.name)
     .sort();

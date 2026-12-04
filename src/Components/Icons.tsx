@@ -2,8 +2,8 @@
 // https://fontawesome.com
 // CC BY 4.0 license
 // https://creativecommons.org/licenses/by/4.0/
-import "./Icons.css";
 import * as React from "react";
+import "./Icons.css";
 
 export function Icon({
   icon,

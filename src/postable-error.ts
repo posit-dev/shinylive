@@ -15,7 +15,7 @@ export type PostableErrorObject = {
 };
 
 export function errorToPostableErrorObject(
-  e: Error | any
+  e: Error | any,
 ): PostableErrorObject {
   if (!(e instanceof Error)) {
     // Anything can be thrown, including `null` and `undefined`. This is only
@@ -42,7 +42,7 @@ export function errorToPostableErrorObject(
 }
 
 export function postableErrorObjectToError(
-  errObj: PostableErrorObject | any
+  errObj: PostableErrorObject | any,
 ): Error {
   // In the future, it's probably better to use `Object.hasOwn()` instead of
   // `in`, but at the time of this writing (2022-07), it is very new and we
