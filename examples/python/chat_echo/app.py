@@ -1,6 +1,6 @@
 # A chat that repeats what you type, with a few slash commands. It needs no API key,
 # so it shows how a shinychat chat works before you connect it to a model. To chat
-# with a real model, see the "Chat with Claude" example.
+# with a real model, see chatlas (https://posit-dev.github.io/chatlas/).
 #
 # Type `/` in the chat box to see the commands.
 

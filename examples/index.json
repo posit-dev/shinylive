@@ -20,12 +20,9 @@
           "input_update",
           "extra_packages",
           "fetch",
+          "chat_echo",
           "brand"
         ]
-      },
-      {
-        "category": "Chat",
-        "apps": ["chat_echo", "chatlas_anthropic"]
       },
       {
         "category": "Reactivity",
