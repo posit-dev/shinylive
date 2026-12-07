@@ -3,7 +3,10 @@ import type { ASGIHTTPRequestScope } from "./messageporthttp";
 import { makeRequest } from "./messageporthttp";
 import { openChannel } from "./messageportwebsocket-channel";
 import type { Fetch, PackageDownloadCounts } from "./package-downloads";
-import { countPackageDownloads } from "./package-downloads";
+import {
+  countPackageDownloads,
+  createCountingSwitch,
+} from "./package-downloads";
 import { errorToPostableErrorObject } from "./postable-error";
 import type { LoadPyodideConfig, PyUtils, ResultType } from "./pyodide-proxy";
 import {
@@ -26,6 +29,7 @@ interface PyodideWebWorkerInside
   stdout_callback: (s: string) => void;
   stderr_callback: (s: string) => void;
   shinyliveAppStage: (stage: AppStage, runId?: number | null) => void;
+  shinyliveAppStartEnded: (runId?: number | null) => void;
 }
 declare let self: PyodideWebWorkerInside;
 
@@ -99,10 +103,9 @@ self.stderr_callback = function (s: string) {
   self.postMessage({ type: "nonreply", subtype: "output", stderr: s });
 };
 
-// Count only while the engine or an app is starting: from load until an app
-// reaches "app-run", then again from the next app's first step. Fetches the
-// running app makes itself are left alone.
-let countingDownloads = true;
+// Count only while the engine or an app is starting, so fetches the running
+// app makes itself are left alone.
+const countingSwitch = createCountingSwitch();
 
 // Report package download counts to the main thread for the loading screen.
 // Set before Pyodide loads, since it looks up the global fetch on each call.
@@ -111,19 +114,24 @@ self.fetch = countPackageDownloads(
   (counts) => {
     self.postMessage({ type: "nonreply", subtype: "packageDownloads", counts });
   },
-  () => countingDownloads,
+  countingSwitch.isCounting,
 );
 
 // Called from _start_app (via `import js`) as each app start step begins.
 // Python's None arrives as undefined.
 self.shinyliveAppStage = (stage: AppStage, runId?: number | null) => {
-  countingDownloads = stage !== "app-run";
+  countingSwitch.onStage(stage, runId ?? null);
   self.postMessage({
     type: "nonreply",
     subtype: "appStage",
     stage,
     runId: runId ?? null,
   });
+};
+
+// Called from _start_app when a start finishes or fails.
+self.shinyliveAppStartEnded = (runId?: number | null) => {
+  countingSwitch.onStartEnded(runId ?? null);
 };
 
 // =============================================================================

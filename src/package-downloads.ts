@@ -75,3 +75,27 @@ export function countPackageDownloads(
     return response;
   };
 }
+
+// Decides when the worker counts downloads: from load until the newest app
+// start reaches "app-run" or ends (also by failing), then again from that
+// start's next step. Reports from an older start, which can still be running
+// after a re-run, are ignored. A null run id (no id given) counts as newest.
+export function createCountingSwitch() {
+  let counting = true;
+  let latest: number | null = null;
+  const isOlder = (runId: number | null) =>
+    runId !== null && latest !== null && runId < latest;
+
+  return {
+    isCounting: () => counting,
+    onStage(stage: string, runId: number | null) {
+      if (isOlder(runId)) return;
+      if (runId !== null) latest = runId;
+      counting = stage !== "app-run";
+    },
+    onStartEnded(runId: number | null) {
+      if (isOlder(runId)) return;
+      counting = false;
+    },
+  };
+}

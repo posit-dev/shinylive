@@ -300,6 +300,11 @@ def _report_app_stage(stage: str, run_id) -> None:
         # is still running after a re-run.
         js.shinyliveAppStage(stage, run_id)
 
+def _report_app_start_ended(run_id) -> None:
+    import js
+    if hasattr(js, "shinyliveAppStartEnded"):
+        js.shinyliveAppStartEnded(run_id)
+
 async def _install_requirements_from_dir(dir: str, run_id = None) -> None:
     import os
     import re
@@ -456,6 +461,13 @@ class ShinyExpressAppModule:
         self.app = shiny.express.wrap_express_app(app_path)
 
 async def _start_app(app_name, scope = _shiny_app_registry, dev_mode = False, run_id = None):
+    try:
+        await _start_app_steps(app_name, scope, dev_mode, run_id)
+    finally:
+        # Also on failure, so the worker stops counting downloads.
+        _report_app_start_ended(run_id)
+
+async def _start_app_steps(app_name, scope, dev_mode, run_id):
     # On a fresh engine, importing shiny takes about a second.
     _report_app_stage("shiny-import", run_id)
     import os

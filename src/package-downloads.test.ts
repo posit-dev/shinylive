@@ -1,7 +1,11 @@
 /** @jest-environment node */
 // node, not jsdom: jsdom has no Response.
 import type { Fetch, PackageDownloadCounts } from "./package-downloads";
-import { countPackageDownloads, isPackageFile } from "./package-downloads";
+import {
+  countPackageDownloads,
+  createCountingSwitch,
+  isPackageFile,
+} from "./package-downloads";
 
 describe("isPackageFile", () => {
   test.each([
@@ -118,5 +122,34 @@ describe("countPackageDownloads", () => {
 
     expect(await counted("https://x/pyodide-lock.json")).toBe(response);
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("createCountingSwitch", () => {
+  test("counts from load until app-run, then from the next start", () => {
+    const sw = createCountingSwitch();
+    expect(sw.isCounting()).toBe(true);
+    sw.onStage("packages", 1);
+    expect(sw.isCounting()).toBe(true);
+    sw.onStage("app-run", 1);
+    expect(sw.isCounting()).toBe(false);
+    sw.onStage("shiny-import", 2);
+    expect(sw.isCounting()).toBe(true);
+  });
+
+  test("an older start's app-run does not stop the newer start", () => {
+    const sw = createCountingSwitch();
+    sw.onStage("packages", 1);
+    sw.onStage("shiny-import", 2);
+    sw.onStage("app-run", 1);
+    sw.onStartEnded(1);
+    expect(sw.isCounting()).toBe(true);
+  });
+
+  test("a start that fails stops counting", () => {
+    const sw = createCountingSwitch();
+    sw.onStage("packages", 1);
+    sw.onStartEnded(1);
+    expect(sw.isCounting()).toBe(false);
   });
 });

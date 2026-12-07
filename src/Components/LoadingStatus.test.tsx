@@ -88,12 +88,29 @@ describe("LoadingStatus", () => {
   });
 
   const shownText = () =>
-    container.querySelector('[role="status"]')?.textContent ?? null;
+    container.querySelector(".loading-stage")?.textContent ?? null;
 
   test("shows the stage at once, with no delay", () => {
     loadStatusStore("r").set("engine-download");
     act(() => root.render(<LoadingStatus engine="r" />));
     expect(shownText()).toBe("Downloading R…");
+  });
+
+  test("announces each step once, without the changing count", () => {
+    const store = loadStatusStore("python");
+    act(() => root.render(<LoadingStatus engine="python" />));
+    act(() => store.set("ready"));
+    act(() => store.setAppStage("packages", 1));
+    const announced = () =>
+      container.querySelector('[role="status"]')?.textContent;
+    act(() => store.setPackageDownloads({ started: 4, finished: 1 }));
+    expect(announced()).toBe("Loading packages…");
+    act(() => store.setPackageDownloads({ started: 4, finished: 3 }));
+    expect(announced()).toBe("Loading packages…");
+    // The visible line has the count, but screen readers skip it.
+    const line = container.querySelector(".loading-stage");
+    expect(line?.textContent).toBe("Loading packages (3 of 4)…");
+    expect(line?.getAttribute("aria-hidden")).toBe("true");
   });
 
   test("follows stage and package changes as they happen", () => {
@@ -118,7 +135,7 @@ describe("StageLine", () => {
     return {
       lead: div.querySelector(".loading-stage-lead")?.textContent,
       rest: div.querySelector(".loading-stage-rest")?.textContent,
-      whole: div.querySelector('[role="status"]')?.textContent,
+      whole: div.querySelector(".loading-stage")?.textContent,
     };
   };
 

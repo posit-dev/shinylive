@@ -63,13 +63,15 @@ function appStageText(
 // Splits the text at its first space, so the first word sits right of the
 // centre line and the rest left of it. The space then stays put as the text
 // changes ("Loading|packages…", "Running|app.py…") instead of the whole line
-// shifting. The text content is still the full sentence, for screen readers.
+// shifting.
 export function StageLine({ text }: { text: string }) {
   const space = text.indexOf(" ");
   const lead = space === -1 ? text : text.slice(0, space);
   const rest = space === -1 ? "" : text.slice(space + 1);
   return (
-    <p className="loading-stage" role="status" aria-live="polite">
+    // Hidden from screen readers: the count changes many times a second. The
+    // live region in LoadingStatus announces the step name instead.
+    <p className="loading-stage" aria-hidden="true">
       {rest ? (
         <>
           <span className="loading-stage-lead">{lead}</span>{" "}
@@ -152,6 +154,8 @@ export function progressFraction(
   return Math.min((before + steps[index].weight * within) / total, 1);
 }
 
+const NO_COUNT = { done: 0, total: 0 };
+
 // Shows every stage as soon as it starts, so the user always sees what the
 // wait is for.
 // The package total grows as Pyodide finds more imports (7, then 26), which
@@ -199,6 +203,15 @@ export function LoadingStatus({
             fraction={progressFraction(engine, status)}
           />
           <StageLine text={stageText(engine, status)} />
+          {/* The step name without the count, so screen readers announce
+              each step once; the progress bar carries the numbers. */}
+          <p
+            className="loading-stage-announce"
+            role="status"
+            aria-live="polite"
+          >
+            {stageText(engine, { ...status, packages: NO_COUNT })}
+          </p>
         </div>
       </div>
     </div>
