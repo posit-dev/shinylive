@@ -1,4 +1,5 @@
 import * as React from "react";
+import { makeAppRunQueue } from "../app-run-queue";
 import { useLoadStatus } from "../hooks/useLoadStatus";
 import type { EngineName } from "../load-status";
 import { ENGINE_LABEL } from "../load-status";
@@ -292,6 +293,7 @@ export function Viewer({
 
     const webRProxy = proxyHandle.webRProxy;
     const appInfo = setupAppProxyPath(webRProxy);
+    const runQueue = makeAppRunQueue();
 
     async function runApp(appCode: string | FileContent[]): Promise<void> {
       try {
@@ -402,8 +404,8 @@ export function Viewer({
 
     setViewerMethods({
       ready: true,
-      runApp,
-      stopApp,
+      runApp: (appCode) => runQueue.start(() => runApp(appCode)),
+      stopApp: () => runQueue.stop(stopApp),
     });
 
     return () => {
@@ -420,6 +422,7 @@ export function Viewer({
 
     const pyodideproxy = proxyHandle.pyodide;
     const appInfo = setupAppProxyPath(pyodideproxy);
+    const runQueue = makeAppRunQueue();
 
     async function runApp(appCode: string | FileContent[]): Promise<void> {
       try {
@@ -481,8 +484,8 @@ export function Viewer({
 
     setViewerMethods({
       ready: true,
-      runApp,
-      stopApp,
+      runApp: (appCode) => runQueue.start(() => runApp(appCode)),
+      stopApp: () => runQueue.stop(stopApp),
     });
 
     return () => {

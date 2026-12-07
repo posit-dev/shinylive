@@ -12,9 +12,12 @@ from playwright.sync_api import Page
 from playwright.sync_api import expect
 
 from shinylive_app import (
+    APP_FRAME,
     site_url,
     MOD_KEY,
+    app_url_for_files,
     terminal_text,
+    wait_for_app_rendered,
     wait_for_prompt,
     wait_until,
 )
@@ -77,6 +80,48 @@ def test_running_a_new_script_in_the_terminal(page: Page) -> None:
 
     expect_terminal_to_contain(page, '>>> print("hello world")')
     expect_terminal_to_contain(page, "hello world")
+
+
+RERUN_BUTTON = '.shinylive-editor button[aria-label^="Re-run app"]'
+
+
+def test_rerunning_while_the_app_loads_runs_the_new_code(page: Page) -> None:
+    """posit-dev/shinylive#298: a second Run during the first one's package
+    loading used to fail with ModuleNotFoundError for the new import."""
+    page.goto(
+        app_url_for_files(
+            "py", {"app.py": 'from shiny.express import ui\nui.h1("Start")\n'}
+        )
+    )
+    wait_for_app_rendered(page)
+
+    editor = page.locator(".shinylive-editor .cm-content")
+    editor.click()
+    page.keyboard.press(f"{MOD_KEY}+a")
+    page.keyboard.insert_text(
+        'import matplotlib\nfrom shiny.express import ui\nui.h1("First")\n'
+    )
+    page.locator(RERUN_BUTTON).click()
+
+    # The first run is still loading matplotlib when the second run starts.
+    loading = page.locator(".shinylive-viewer .loading-wrapper")
+    expect(loading).to_be_visible()
+    editor.click()
+    page.keyboard.press(f"{MOD_KEY}+a")
+    page.keyboard.insert_text(
+        "import matplotlib\nimport scipy\n"
+        'from shiny.express import ui\nui.h1("Second")\n'
+    )
+    assert loading.is_visible(), "the first run finished before the second began"
+    page.locator(RERUN_BUTTON).click()
+
+    expect(page.frame_locator(APP_FRAME).locator("h1")).to_have_text(
+        "Second", timeout=3 * 60 * 1000
+    )
+    expect(page.locator(".shinylive-viewer .loading-wrapper-error")).to_have_count(0)
+    # Before the fix, the first run imported the second run's app.py and
+    # failed on the import that its packages did not include.
+    assert "ModuleNotFoundError" not in terminal_text(page)
 
 
 def expect_terminal_to_contain(page: Page, text: str) -> None:
