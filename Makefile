@@ -350,7 +350,15 @@ $(PACKAGE_DIR)/$(SHINY_WHEEL): $(PYBIN) $(PACKAGE_DIR)/py-shiny
 $(PACKAGE_DIR)/$(SHINYWIDGETS_WHEEL): $(PYBIN) $(PACKAGE_DIR)/py-shinywidgets
 	# Remove any old copies of the package
 	rm -f $(PACKAGE_DIR)/shinywidgets*.whl
-	. $(PYBIN)/activate && cd $(PACKAGE_DIR)/py-shinywidgets && pip wheel --no-deps -w ../ .
+	# Drop the local version part (`+g<sha>`), as py-shiny does. Shiny serves each
+	# HTML dependency under `lib/<name>-<version>/`, and in Pyodide it strips that
+	# prefix with an unescaped regex, so a `+` in the version makes every file 404.
+	# Computing the version first, with `&&`, stops the build if it fails instead
+	# of quietly building a wheel with the `+`.
+	$(PYBIN)/pip install -r requirements-dev.txt
+	. $(PYBIN)/activate && cd $(PACKAGE_DIR)/py-shinywidgets && \
+		version="$$(python -c "from setuptools_scm import get_version; print(get_version(version_scheme='no-guess-dev', local_scheme='no-local-version', git_describe_command=\"git describe --dirty --tags --long --match 'v*'\"))")" && \
+		SETUPTOOLS_SCM_PRETEND_VERSION="$$version" pip wheel --no-deps -w ../ .
 
 $(PACKAGE_DIR)/$(FAICONS_WHEEL): $(PYBIN) $(PACKAGE_DIR)/py-faicons
 	# Remove any old copies of the package

@@ -74,6 +74,12 @@ no `webr/shiny-<minor>/` images.
   `make all` only builds a wheel when the file for the current version is missing, so new
   submodule code with an unchanged version keeps the old wheel. Run `make packages` after
   updating a submodule.
+  Wheel versions must not carry a local part (`+g<sha>`). Shiny serves each HTML dependency
+  under `lib/<name>-<version>/`, and in Pyodide its `StaticFiles` (`shiny/http_staticfiles.py`)
+  strips that prefix with an unescaped regex, so a `+` makes every file 404 (widgets render
+  blank). py-shiny sets `local_scheme = "no-local-version"`; shinywidgets does not, so its
+  Makefile rule sets `SETUPTOOLS_SCM_PRETEND_VERSION` (computed with `setuptools_scm`, in
+  `requirements-dev.txt`) to the version without the local part.
 - `make update_packages_lock` — regenerates all of `shinylive_lock.json` from
   `shinylive_requirements.json`, with PyPI packages at the version each entry names (`latest` or
   exact). Run it after editing

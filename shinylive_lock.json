@@ -40,16 +40,16 @@
   },
   "shinywidgets": {
     "name": "shinywidgets",
-    "version": "0.8.2",
-    "filename": "shinywidgets-0.8.2-py3-none-any.whl",
+    "version": "0.8.2.post1.dev205",
+    "filename": "shinywidgets-0.8.2.post1.dev205-py3-none-any.whl",
     "sha256": null,
     "url": null,
     "depends": [
       {"name": "anywidget", "specs": []},
-      {"name": "ipywidgets", "specs": [[">=", "7.6.5"]]},
+      {"name": "ipywidgets", "specs": [[">=", "8.1"]]},
       {"name": "jupyter-core", "specs": []},
       {"name": "python-dateutil", "specs": [[">=", "2.8.2"]]},
-      {"name": "shiny", "specs": [[">=", "0.6.1.9005"]]}
+      {"name": "shiny", "specs": [[">=", "1.9.0"]]}
     ],
     "imports": [
       "shinywidgets"
