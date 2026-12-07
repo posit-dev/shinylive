@@ -1,1 +1,2 @@
 Fetch data from a web API
+Get JSON from a web API with pyodide.http.pyfetch()

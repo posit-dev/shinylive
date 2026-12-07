@@ -1,1 +1,2 @@
 Event decorator
+Run code only when a button is clicked

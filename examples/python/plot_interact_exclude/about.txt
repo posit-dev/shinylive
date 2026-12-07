@@ -1,1 +1,2 @@
 Interactively excluding data
+Click or brush points to drop them from a model fit

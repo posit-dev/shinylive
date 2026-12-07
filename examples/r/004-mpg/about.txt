@@ -1,1 +1,2 @@
 Miles Per Gallon
+Box plots of miles per gallon against a chosen variable

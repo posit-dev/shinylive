@@ -1,1 +1,2 @@
 Basic App
+A slider and a text output that doubles its value

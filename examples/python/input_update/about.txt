@@ -1,1 +1,2 @@
 Dynamically updating inputs
+Change an input's value and label from the server

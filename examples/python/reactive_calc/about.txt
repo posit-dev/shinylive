@@ -1,1 +1,2 @@
 Reactive calc
+A cached value that reruns only when its inputs change

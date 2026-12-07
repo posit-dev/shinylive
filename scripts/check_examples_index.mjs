@@ -76,6 +76,24 @@ for (const { engine, examples } of ordering) {
     );
   }
 
+  // The second line of about.txt is the hover tooltip in the examples list.
+  const noDescription = onDisk
+    .filter((dir) => indexed.has(dir))
+    .filter((dir) => fs.existsSync(path.join(engineDir, dir, "about.txt")))
+    .filter((dir) => {
+      const lines = fs
+        .readFileSync(path.join(engineDir, dir, "about.txt"), "utf8")
+        .split("\n");
+      return !lines.slice(1).some((line) => line.trim() !== "");
+    })
+    .sort();
+  if (noDescription.length > 0) {
+    report(
+      `indexed example(s) have no description (line 2 of about.txt):`,
+      noDescription.map((n) => `examples/${engine}/${n}/about.txt`),
+    );
+  }
+
   console.log(`${engine}: ${indexed.size} indexed, ${onDisk.length} on disk`);
 }
 
@@ -83,7 +101,8 @@ if (problems > 0) {
   console.error(
     `\nFound ${problems} problem(s). Every example directory must be listed in ` +
       `examples/index.json — add it to a category, or delete the directory if ` +
-      `it is obsolete.`,
+      `it is obsolete. Every example's about.txt needs a title on line 1 and ` +
+      `a one-line description on line 2.`,
   );
   process.exit(1);
 }

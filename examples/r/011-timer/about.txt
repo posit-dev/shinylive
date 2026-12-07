@@ -1,1 +1,2 @@
 Timer
+A clock that updates every second

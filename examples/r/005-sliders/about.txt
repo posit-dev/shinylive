@@ -1,1 +1,2 @@
 Sliders
+The many kinds of slider input
