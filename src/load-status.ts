@@ -32,6 +32,10 @@ export type LoadStatus = {
   error: string | null;
   packages: PackageProgress;
   appStage: AppStage | null;
+  // Viewers on the page that run on this engine. Apps on one page share one
+  // engine and this one store, so with more than one, the app steps and
+  // counts mix apps together and the loading screen does not show them.
+  viewers: number;
 };
 
 export type LoadStatusStore = {
@@ -44,6 +48,8 @@ export type LoadStatusStore = {
   // Clears the app stage and starts the package count over. Called before
   // each app (re)start.
   resetAppProgress: () => void;
+  // Called when a Viewer mounts; returns the matching unregister.
+  registerViewer: () => () => void;
   subscribe: (onChange: () => void) => () => void;
   reset: () => void;
 };
@@ -60,6 +66,7 @@ const IDLE: LoadStatus = {
   error: null,
   packages: NO_PACKAGES,
   appStage: null,
+  viewers: 0,
 };
 const NO_COUNTS: PackageDownloadCounts = { started: 0, finished: 0 };
 
@@ -77,8 +84,10 @@ function createLoadStatusStore(): LoadStatusStore {
   };
 
   const updatePackages = () => {
-    const done = counts.finished - baseline.finished;
     const total = counts.started - baseline.started;
+    // A download that started before the baseline moved can finish after it,
+    // which would count a finish with no matching start.
+    const done = Math.min(counts.finished - baseline.finished, total);
     if (status.packages.done === done && status.packages.total === total) {
       return;
     }
@@ -126,10 +135,21 @@ function createLoadStatusStore(): LoadStatusStore {
 
     // The only way out of "failed": a restart starts the stages over.
     // A restarted engine has a new worker, whose totals start from zero.
+    // The Viewers are still mounted, so their count stays.
     reset: () => {
       counts = NO_COUNTS;
       baseline = NO_COUNTS;
-      update(IDLE);
+      update({ ...IDLE, viewers: status.viewers });
+    },
+
+    registerViewer: () => {
+      update({ ...status, viewers: status.viewers + 1 });
+      let registered = true;
+      return () => {
+        if (!registered) return;
+        registered = false;
+        update({ ...status, viewers: status.viewers - 1 });
+      };
     },
   };
 }

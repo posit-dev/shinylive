@@ -252,6 +252,12 @@ export function Viewer({
     null,
   );
   const engineStatus = useLoadStatus(engine);
+  // Bumped on each app start, to give each start a fresh loading screen even
+  // when the previous start is still loading.
+  const [runCount, setRunCount] = React.useState(0);
+
+  // Lets the loading screen tell whether other apps share this engine.
+  React.useEffect(() => loadStatusStore(engine).registerViewer(), [engine]);
 
   // Add effect to monitor iframe title changes
   React.useEffect(() => {
@@ -299,6 +305,7 @@ export function Viewer({
           throw new Error("Viewer iframe is not yet initialized");
 
         setAppRunningState("loading");
+        setRunCount((n) => n + 1);
 
         if (typeof appCode === "string") {
           appCode = [
@@ -427,6 +434,7 @@ export function Viewer({
           throw new Error("Viewer iframe is not yet initialized");
 
         setAppRunningState("loading");
+        setRunCount((n) => n + 1);
 
         if (typeof appCode === "string") {
           appCode = [
@@ -518,7 +526,7 @@ export function Viewer({
         />
       ) : appRunningState === "loading" ? (
         <div className="loading-wrapper">
-          <LoadingStatus engine={engine} />
+          <LoadingStatus key={runCount} engine={engine} />
         </div>
       ) : null}
     </div>

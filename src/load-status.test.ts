@@ -299,3 +299,37 @@ describe("app stage", () => {
     expect(store.get().appStage).toBeNull();
   });
 });
+
+describe("registerViewer()", () => {
+  test("counts mounted viewers, and unregister runs once", () => {
+    const store = loadStatusStore("python");
+    const a = store.registerViewer();
+    const b = store.registerViewer();
+    expect(store.get().viewers).toBe(2);
+    a();
+    a();
+    expect(store.get().viewers).toBe(1);
+    b();
+    expect(store.get().viewers).toBe(0);
+  });
+
+  test("reset() keeps the viewer count", () => {
+    const store = loadStatusStore("python");
+    store.registerViewer();
+    store.reset();
+    expect(store.get().viewers).toBe(1);
+  });
+});
+
+describe("download finished after the step changed", () => {
+  test("done never exceeds total", () => {
+    const store = loadStatusStore("python");
+    store.setAppStage("requirements");
+    // One download in flight when the step changes.
+    store.setPackageDownloads({ started: 1, finished: 0 });
+    store.setAppStage("packages");
+    // It finishes in the new step, before any new download starts.
+    store.setPackageDownloads({ started: 1, finished: 1 });
+    expect(store.get().packages).toEqual({ done: 0, total: 0 });
+  });
+});

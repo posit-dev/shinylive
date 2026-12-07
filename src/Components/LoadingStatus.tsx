@@ -10,10 +10,15 @@ import { ENGINE_LABEL } from "../load-status";
 import { LoadingAnimation } from "./LoadingAnimation";
 import "./LoadingStatus.css";
 
-export function stageText(
-  engine: EngineName,
-  { stage, packages, appStage }: LoadStatus,
-): string {
+// Apps on one page share one engine and one store, so with more than one
+// Viewer the app steps and counts would mix apps together. Then "ready" is a
+// single last step, as it is for R.
+function showsAppSteps(status: LoadStatus): boolean {
+  return status.viewers <= 1;
+}
+
+export function stageText(engine: EngineName, status: LoadStatus): string {
+  const { stage, packages, appStage } = status;
   const language = ENGINE_LABEL[engine];
 
   if (stage === "idle" || stage === "engine-download") {
@@ -25,6 +30,7 @@ export function stageText(
   if (stage === "ready") {
     // Once the engine is ready, the remaining wait is the app's own start,
     // reported step by step from _start_app.
+    if (!showsAppSteps(status)) return "Starting app…";
     return appStageText(appStage, packages);
   }
   // "failed": Viewer shows an error instead of this component, so this is
@@ -127,6 +133,7 @@ export function progressFraction(
   engine: EngineName,
   status: LoadStatus,
 ): number {
+  if (status.stage === "ready" && !showsAppSteps(status)) return 1;
   const steps = STEPS[engine];
   const total = steps.reduce((sum, step) => sum + step.weight, 0);
   const index = steps.findIndex((step) => step.matches(status));
@@ -141,8 +148,8 @@ export function progressFraction(
   const hasCount =
     status.stage === "ready" &&
     (status.appStage === "requirements" || status.appStage === "packages");
-  const within = hasCount && count > 0 ? done / count : 0;
-  return (before + steps[index].weight * within) / total;
+  const within = hasCount && count > 0 ? Math.min(done / count, 1) : 0;
+  return Math.min((before + steps[index].weight * within) / total, 1);
 }
 
 // Shows every stage as soon as it starts, so the user always sees what the
@@ -151,14 +158,14 @@ export function LoadingStatus({ engine }: { engine: EngineName }) {
   const status = useLoadStatus(engine);
 
   // The package total grows as Pyodide finds more imports (7, then 26), which
-  // would move the bar backwards; hold the furthest point instead. A new app
-  // start mounts a new LoadingStatus, which starts over.
-  const furthest = React.useRef(0);
-  furthest.current = Math.max(
-    furthest.current,
-    progressFraction(engine, status),
-  );
-  const percent = Math.round(furthest.current * 100);
+  // would move the bar backwards; hold the furthest point instead. Viewer
+  // remounts this component for each app start, which starts it over.
+  // Updating state during render is React's pattern for state derived from
+  // props, and is safe if the render is thrown away.
+  const fraction = progressFraction(engine, status);
+  const [furthest, setFurthest] = React.useState(fraction);
+  if (fraction > furthest) setFurthest(fraction);
+  const percent = Math.round(Math.max(furthest, fraction) * 100);
 
   return (
     <div className="loading-status">

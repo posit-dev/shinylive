@@ -200,7 +200,18 @@ traceback both in the terminal and in the Viewer error.
   steps fill their share by count. The last step (running the app) has no share, so reaching it
   fills the bar; the loading screen goes away when it finishes. `setAppStage` starts the count over, so each step counts only
   its own downloads. The total still grows within a step as Pyodide finds more imports, so the
-  component holds the furthest point reached and the bar never moves backwards.
+  component holds the furthest point reached and the bar never moves backwards. Viewer gives
+  `LoadingStatus` a new `key` on every `runApp`, so a re-run (even one started while the last
+  start is still loading) starts the bar over.
+- **Known limit, pages with several apps:** the load-status store is one per engine, and a page runs
+  one engine for all its apps (a Quarto page with several Python apps), so app steps and download
+  counts from different apps would mix: app B's start resets app A's step, and every screen shows
+  whichever app reported last. Each Viewer registers with `registerViewer()`; while more than one
+  Viewer is on the engine, the loading screen hides the app steps and counts once the engine is
+  ready, showing only "Starting app…" with a full bar (as R does). The engine steps are still shown,
+  since the engine really is shared. Showing per-app steps would need `_start_app` to send its app
+  name and the store to key the step by app; download counts still could not be split per app,
+  because they come from one shared `fetch` wrapper.
 - `src/package-downloads.ts` — `countPackageDownloads` wraps the worker's global `fetch` and
   counts `.whl`/`.zip` downloads (started, and finished once a clone of the body is read).
   Pyodide's `loadPackage` only logs "Loading a, b, c" and "Loaded a, b, c" per batch, so fetch is

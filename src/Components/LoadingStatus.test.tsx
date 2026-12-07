@@ -29,7 +29,13 @@ const status = (
   appStage: AppStage | null = null,
   done = 0,
   total = 0,
-): LoadStatus => ({ stage, error: null, packages: { done, total }, appStage });
+): LoadStatus => ({
+  stage,
+  error: null,
+  packages: { done, total },
+  appStage,
+  viewers: 1,
+});
 
 describe("stageText", () => {
   test.each([
@@ -223,5 +229,35 @@ describe("LoadingStatus progress bar", () => {
     expect(shownPercent()).toBe(before);
     act(() => store.setPackageDownloads({ started: 26, finished: 26 }));
     expect(shownPercent()).toBeGreaterThan(before);
+  });
+});
+
+describe("several apps on one page", () => {
+  const many = (s: LoadStatus): LoadStatus => ({ ...s, viewers: 2 });
+
+  test("hides the app steps once the engine is ready", () => {
+    expect(stageText("python", many(status("ready", "packages", 3, 7)))).toBe(
+      "Starting app…",
+    );
+    expect(progressFraction("python", many(status("ready", "packages")))).toBe(
+      1,
+    );
+  });
+
+  test("still shows the engine steps", () => {
+    expect(stageText("python", many(status("engine-start")))).toBe(
+      "Starting Python…",
+    );
+    expect(progressFraction("python", many(status("engine-start")))).toBe(
+      progressFraction("python", status("engine-start")),
+    );
+  });
+});
+
+describe("progressFraction never passes 1", () => {
+  test("even if done exceeds total", () => {
+    expect(
+      progressFraction("python", status("ready", "packages", 5, 1)),
+    ).toBeLessThanOrEqual(1);
   });
 });
