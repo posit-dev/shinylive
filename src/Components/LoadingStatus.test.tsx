@@ -58,12 +58,13 @@ describe("stageText", () => {
     expect(stageText("python", s)).toBe(expected);
   });
 
-  // R reports no app steps, so "ready" is a single step.
+  // R reports no app steps, and its app start also installs packages, so
+  // "ready" is a single step.
   test.each([
     [status("idle"), "Downloading R…"],
     [status("engine-download"), "Downloading R…"],
     [status("engine-start"), "Starting R…"],
-    [status("ready"), "Starting app…"],
+    [status("ready"), "Loading packages and starting app…"],
     [status("failed"), "Loading…"],
   ])("R: %o -> %s", (s, expected) => {
     expect(stageText("r", s)).toBe(expected);

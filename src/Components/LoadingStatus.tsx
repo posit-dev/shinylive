@@ -28,6 +28,9 @@ export function stageText(engine: EngineName, status: LoadStatus): string {
     return `Starting ${language}…`;
   }
   if (stage === "ready") {
+    // R reports no steps, and its .start_app installs any missing R packages
+    // before running the app.
+    if (engine === "r") return "Loading packages and starting app…";
     // Once the engine is ready, the remaining wait is the app's own start,
     // reported step by step from _start_app.
     if (!showsAppSteps(status)) return "Starting app…";
@@ -156,8 +159,6 @@ export function progressFraction(
 
 const NO_COUNT = { done: 0, total: 0 };
 
-// Shows every stage as soon as it starts, so the user always sees what the
-// wait is for.
 // The package total grows as Pyodide finds more imports (7, then 26), which
 // would move the bar backwards; hold the furthest point instead. LoadingStatus
 // gives this a new `key` for each app start, which starts it over without
@@ -182,7 +183,9 @@ function ProgressBar({ fraction }: { fraction: number }) {
   );
 }
 
-// `runId` is the app start this screen is for (0 before the first start).
+// Shows every stage as soon as it starts, so the user always sees what the
+// wait is for. `runId` is the app start this screen is for (0 before the
+// first start).
 export function LoadingStatus({
   engine,
   runId = 0,

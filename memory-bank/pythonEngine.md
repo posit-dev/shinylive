@@ -191,8 +191,10 @@ traceback both in the terminal and in the Viewer error.
   longest). The two download steps add "(3 of 7)" while downloads are in flight. `_start_app`
   reports each step through `_report_app_stage`, which calls `js.shinyliveAppStage` (defined by
   the worker, which posts an `appStage` non-reply message); on a main-thread Pyodide the function
-  is absent and the text stays "Starting app…". After the app starts the screen hides, before
-  the app page has connected and drawn its first outputs.
+  is absent and the text stays "Starting app…". R reports no steps; its `ready` text stays
+  "Loading packages and starting app…", since R's `.start_app` installs any missing R packages
+  (`webr::install`). After the app starts the screen hides, before the app page has connected
+  and drawn its first outputs.
   `StageLine` splits the text at its first space into two equal grid columns that meet under the
   centre of the animation, so the line does not jump sideways as the text changes.
   A thin bar sits between the animation and the text. `progressFraction` gives each step a share
@@ -214,7 +216,7 @@ traceback both in the terminal and in the Viewer error.
   counts from different apps would mix: app B's start resets app A's step, and every screen shows
   whichever app reported last. Each Viewer registers with `registerViewer()`; while more than one
   Viewer is on the engine, the loading screen hides the app steps and counts once the engine is
-  ready, showing only "Starting app…" with a full bar (as R does). The engine steps are still shown,
+  ready, showing only "Starting app…" with a full bar (one last step, like R). The engine steps are shown,
   since the engine really is shared. Showing per-app steps would need `_start_app` to send its app
   name and the store to key the step by app; download counts still could not be split per app,
   because they come from one shared `fetch` wrapper.
