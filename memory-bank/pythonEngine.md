@@ -1,6 +1,6 @@
 ---
 title: Python Engine (Pyodide)
-description: How Pyodide is started (including which Pyodide folder, lock, and loader a shiny version uses, and engine restart), how the main thread talks to it (PyodideProxy, the web worker, ResultType), the Python helpers that start and stop Shiny apps (_shiny_app_registry, micropip installs), how output reaches the terminal, and the shared engine load-status pieces. Read before changing pyodide-proxy.ts, pyodide-worker.ts, usePyodide.tsx, or the loading screen.
+description: How Pyodide is started (including which Pyodide folder, lock, and loader a shiny version uses, and engine restart), how the main thread talks to it (PyodideProxy, the web worker, ResultType), the Python helpers that start and stop Shiny apps (_shiny_app_registry, micropip installs, the queue that runs starts and stops one at a time), how output reaches the terminal, and the shared engine load-status pieces. Read before changing pyodide-proxy.ts, pyodide-worker.ts, usePyodide.tsx, or the loading screen.
 ---
 
 # Python Engine (Pyodide)
@@ -159,6 +159,13 @@ from `sys.modules` every module whose name starts with the app name or whose `__
 `/home/pyodide`. That second rule also unloads non-app scripts saved to `/home/pyodide` by
 `App.tsx`. Because the app dir is only on `sys.path` during startup, an `import` that runs later
 (inside a function) can fail to find app-local modules.
+
+Each Viewer passes its `runApp` and `stopApp` through `makeAppRunQueue()`
+(`src/app-run-queue.ts`), so they run one at a time, in order, for both engines. Without it, a
+second Run during the first run's package loading overwrote the app dir, and the first run then
+imported the new `app.py` before its packages were loaded (`ModuleNotFoundError`,
+posit-dev/shinylive#298). A queued start that has not begun is skipped when a later start is
+queued behind it.
 
 ## stdout and stderr
 
