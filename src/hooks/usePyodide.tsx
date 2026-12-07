@@ -473,6 +473,31 @@ class ShinyExpressAppModule:
         import shiny.express
         self.app = shiny.express.wrap_express_app(app_path)
 
+def _set_static_files_route_path():
+    # Under Pyodide, Shiny serves files with its own StaticFiles, which removes
+    # root_path (such as "/lib/pkg-1.0+local") from the front of the path with
+    # an unescaped regex. Any regex character in a dependency's version then
+    # breaks the match: "+" means "one or more", so every file of a package at
+    # version 1.0+local got a 404. That class uses scope["route_path"] instead
+    # when it is set, so set it with a plain prefix check.
+    import shiny.http_staticfiles
+
+    cls = getattr(shiny.http_staticfiles, "StaticFiles", None)
+    if cls is None or getattr(cls, "_shinylive_sets_route_path", False):
+        return
+    call = cls.__call__
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") == "http" and "route_path" not in scope:
+            root_path = scope.get("route_root_path", scope.get("root_path", ""))
+            path = scope.get("path", "")
+            if path.startswith(root_path):
+                scope = {**scope, "route_path": path[len(root_path):]}
+        return await call(self, scope, receive, send)
+
+    cls.__call__ = __call__
+    cls._shinylive_sets_route_path = True
+
 async def _start_app(app_name, scope = _shiny_app_registry, dev_mode = False, run_id = None):
     try:
         await _start_app_steps(app_name, scope, dev_mode, run_id)
@@ -489,6 +514,8 @@ async def _start_app_steps(app_name, scope, dev_mode, run_id):
     import shiny
     import shiny.express
     from pathlib import Path
+
+    _set_static_files_route_path()
 
     if (
         hasattr(shiny, "bookmark")
