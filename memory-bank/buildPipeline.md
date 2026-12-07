@@ -81,7 +81,11 @@ no `webr/shiny-<minor>/` images.
   by setting `scope["route_path"]`, which that class uses instead of the regex. The
   shinywidgets Makefile rule still builds its wheel without the local part, by setting
   `SETUPTOOLS_SCM_PRETEND_VERSION` (computed with `setuptools_scm`, in
-  `requirements-dev.txt`), as py-shiny does with `local_scheme = "no-local-version"`.
+  `requirements-dev.txt`), as py-shiny does with `local_scheme = "no-local-version"`. Keep
+  it: the version is in the wheel's file name, Pyodide fetches the wheel with a raw `+` in
+  the URL, and shinylive.io is served from S3, which reads a raw `+` in a path as a space
+  (see rust-lang/crates.io#4891), so the wheel would not be found. Python versions allow
+  letters such as a commit hash only after `+`, so the hash cannot be kept another way.
 - `make update_packages_lock` — regenerates all of `shinylive_lock.json` from
   `shinylive_requirements.json`, with PyPI packages at the version each entry names (`latest` or
   exact). Run it after editing
