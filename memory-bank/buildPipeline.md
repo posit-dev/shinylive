@@ -74,12 +74,18 @@ no `webr/shiny-<minor>/` images.
   `make all` only builds a wheel when the file for the current version is missing, so new
   submodule code with an unchanged version keeps the old wheel. Run `make packages` after
   updating a submodule.
-  Wheel versions must not carry a local part (`+g<sha>`). Shiny serves each HTML dependency
-  under `lib/<name>-<version>/`, and in Pyodide its `StaticFiles` (`shiny/http_staticfiles.py`)
-  strips that prefix with an unescaped regex, so a `+` makes every file 404 (widgets render
-  blank). py-shiny sets `local_scheme = "no-local-version"`; shinywidgets does not, so its
-  Makefile rule sets `SETUPTOOLS_SCM_PRETEND_VERSION` (computed with `setuptools_scm`, in
-  `requirements-dev.txt`) to the version without the local part.
+  Shiny serves each HTML dependency under `lib/<name>-<version>/`, and in Pyodide its
+  `StaticFiles` (`shiny/http_staticfiles.py`) strips that prefix with an unescaped regex, so
+  a `+` in a version (such as a local part, `+g<sha>`) made every file 404 (widgets render
+  blank). `_set_static_files_route_path()` in `src/hooks/usePyodide.tsx` works around this
+  by setting `scope["route_path"]`, which that class uses instead of the regex. The
+  shinywidgets Makefile rule still builds its wheel without the local part, by setting
+  `SETUPTOOLS_SCM_PRETEND_VERSION` (computed with `setuptools_scm`, in
+  `requirements-dev.txt`), as py-shiny does with `local_scheme = "no-local-version"`. Keep
+  it: the version is in the wheel's file name, Pyodide fetches the wheel with a raw `+` in
+  the URL, and shinylive.io is served from S3, which reads a raw `+` in a path as a space
+  (see rust-lang/crates.io#4891), so the wheel would not be found. Python versions allow
+  letters such as a commit hash only after `+`, so the hash cannot be kept another way.
 - `make update_packages_lock` — regenerates all of `shinylive_lock.json` from
   `shinylive_requirements.json`, with PyPI packages at the version each entry names (`latest` or
   exact). Run it after editing

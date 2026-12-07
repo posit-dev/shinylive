@@ -350,11 +350,12 @@ $(PACKAGE_DIR)/$(SHINY_WHEEL): $(PYBIN) $(PACKAGE_DIR)/py-shiny
 $(PACKAGE_DIR)/$(SHINYWIDGETS_WHEEL): $(PYBIN) $(PACKAGE_DIR)/py-shinywidgets
 	# Remove any old copies of the package
 	rm -f $(PACKAGE_DIR)/shinywidgets*.whl
-	# Drop the local version part (`+g<sha>`), as py-shiny does. Shiny serves each
-	# HTML dependency under `lib/<name>-<version>/`, and in Pyodide it strips that
-	# prefix with an unescaped regex, so a `+` in the version makes every file 404.
-	# Computing the version first, with `&&`, stops the build if it fails instead
-	# of quietly building a wheel with the `+`.
+	# Drop the local version part (`+g<sha>`), as py-shiny does. The version is in
+	# the wheel's file name, Pyodide fetches the wheel with a raw `+` in the URL,
+	# and shinylive.io is served from S3, which reads a raw `+` in a path as a
+	# space, so the wheel would not be found. Computing the version first, with
+	# `&&`, stops the build if it fails instead of quietly building a wheel with
+	# the `+`.
 	$(PYBIN)/pip install -r requirements-dev.txt
 	. $(PYBIN)/activate && cd $(PACKAGE_DIR)/py-shinywidgets && \
 		version="$$(python -c "from setuptools_scm import get_version; print(get_version(version_scheme='no-guess-dev', local_scheme='no-local-version', git_describe_command=\"git describe --dirty --tags --long --match 'v*'\"))")" && \
