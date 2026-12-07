@@ -7,12 +7,20 @@
 // import, and the first run would import code whose packages are not loaded
 // yet (posit-dev/shinylive#298).
 //
+// `start(fn)` and `stop(fn)` do not call `fn`; they return a function that
+// takes the same arguments and, when called, waits its turn before calling
+// `fn`. All functions wrapped by one queue share its turn order.
+//
 // A start that has not begun yet is skipped when a later start is queued
 // behind it: the later one replaces it anyway, and running both would start
 // the later app on top of the earlier one with no stop in between.
 export function makeAppRunQueue(): {
-  start: (task: () => Promise<void>) => Promise<void>;
-  stop: (task: () => Promise<void>) => Promise<void>;
+  start: <A extends unknown[]>(
+    fn: (...args: A) => Promise<void>,
+  ) => (...args: A) => Promise<void>;
+  stop: <A extends unknown[]>(
+    fn: (...args: A) => Promise<void>,
+  ) => (...args: A) => Promise<void>;
 } {
   let tail: Promise<unknown> = Promise.resolve();
   let latestStart = 0;
@@ -25,13 +33,18 @@ export function makeAppRunQueue(): {
   }
 
   return {
-    start(task) {
-      const id = ++latestStart;
-      return enqueue(async () => {
-        if (id !== latestStart) return;
-        await task();
-      });
-    },
-    stop: enqueue,
+    start:
+      (fn) =>
+      (...args) => {
+        const id = ++latestStart;
+        return enqueue(async () => {
+          if (id !== latestStart) return;
+          await fn(...args);
+        });
+      },
+    stop:
+      (fn) =>
+      (...args) =>
+        enqueue(() => fn(...args)),
   };
 }

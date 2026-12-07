@@ -404,8 +404,8 @@ export function Viewer({
 
     setViewerMethods({
       ready: true,
-      runApp: (appCode) => runQueue.start(() => runApp(appCode)),
-      stopApp: () => runQueue.stop(stopApp),
+      runApp: runQueue.start(runApp),
+      stopApp: runQueue.stop(stopApp),
     });
 
     return () => {
@@ -484,8 +484,8 @@ export function Viewer({
 
     setViewerMethods({
       ready: true,
-      runApp: (appCode) => runQueue.start(() => runApp(appCode)),
-      stopApp: () => runQueue.stop(stopApp),
+      runApp: runQueue.start(runApp),
+      stopApp: runQueue.stop(stopApp),
     });
 
     return () => {
