@@ -200,9 +200,15 @@ traceback both in the terminal and in the Viewer error.
   steps fill their share by count. The last step (running the app) has no share, so reaching it
   fills the bar; the loading screen goes away when it finishes. `setAppStage` starts the count over, so each step counts only
   its own downloads. The total still grows within a step as Pyodide finds more imports, so the
-  component holds the furthest point reached and the bar never moves backwards. Viewer gives
-  `LoadingStatus` a new `key` on every `runApp`, so a re-run (even one started while the last
-  start is still loading) starts the bar over.
+  component holds the furthest point reached and the bar never moves backwards. Viewer passes a
+  new `runId` on every `runApp`, and `LoadingStatus` uses it as the `key` of `ProgressBar` only, so
+  the bar starts over while the hex animation keeps running (keying all of `LoadingStatus` would
+  replay the animation's fade-in at each start). The run id also goes to `_start_app(run_id=...)`
+  and back with each step: a re-run can begin while the older `_start_app` is still running in the
+  worker, so `setAppStage` ignores steps whose id is not the one given to `resetAppProgress`. In the
+  worker, `createCountingSwitch` (src/package-downloads.ts) turns download counting off when the
+  newest start reaches "app-run" or ends (`_start_app` reports the end in a `finally`, so failures
+  count too) and on again at its next step, so fetches made by a running app are not counted.
 - **Known limit, pages with several apps:** the load-status store is one per engine, and a page runs
   one engine for all its apps (a Quarto page with several Python apps), so app steps and download
   counts from different apps would mix: app B's start resets app A's step, and every screen shows
