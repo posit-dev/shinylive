@@ -1,6 +1,12 @@
+import type { AppStage } from "./load-status";
 import type { ASGIHTTPRequestScope } from "./messageporthttp";
 import { makeRequest } from "./messageporthttp";
 import { openChannel } from "./messageportwebsocket-channel";
+import type { Fetch, PackageDownloadCounts } from "./package-downloads";
+import {
+  countPackageDownloads,
+  createCountingSwitch,
+} from "./package-downloads";
 import { errorToPostableErrorObject } from "./postable-error";
 import type { LoadPyodideConfig, PyUtils, ResultType } from "./pyodide-proxy";
 import {
@@ -22,6 +28,8 @@ interface PyodideWebWorkerInside
   postMessage(msg: NonReplyMessage): void;
   stdout_callback: (s: string) => void;
   stderr_callback: (s: string) => void;
+  shinyliveAppStage: (stage: AppStage, runId?: number | null) => void;
+  shinyliveAppStartEnded: (runId?: number | null) => void;
 }
 declare let self: PyodideWebWorkerInside;
 
@@ -93,6 +101,37 @@ self.stdout_callback = function (s: string) {
 };
 self.stderr_callback = function (s: string) {
   self.postMessage({ type: "nonreply", subtype: "output", stderr: s });
+};
+
+// Count only while the engine or an app is starting, so fetches the running
+// app makes itself are left alone.
+const countingSwitch = createCountingSwitch();
+
+// Report package download counts to the main thread for the loading screen.
+// Set before Pyodide loads, since it looks up the global fetch on each call.
+self.fetch = countPackageDownloads(
+  self.fetch.bind(self) as Fetch,
+  (counts) => {
+    self.postMessage({ type: "nonreply", subtype: "packageDownloads", counts });
+  },
+  countingSwitch.isCounting,
+);
+
+// Called from _start_app (via `import js`) as each app start step begins.
+// Python's None arrives as undefined.
+self.shinyliveAppStage = (stage: AppStage, runId?: number | null) => {
+  countingSwitch.onStage(stage, runId ?? null);
+  self.postMessage({
+    type: "nonreply",
+    subtype: "appStage",
+    stage,
+    runId: runId ?? null,
+  });
+};
+
+// Called from _start_app when a start finishes or fails.
+self.shinyliveAppStartEnded = (runId?: number | null) => {
+  countingSwitch.onStartEnded(runId ?? null);
 };
 
 // =============================================================================
@@ -298,7 +337,24 @@ export interface ReplyMessageTabCompletions {
 // in response to an InMessage. For example, if Python is running async code in
 // a background task and it prints an error message, then this message can be
 // sent to the main thread via a NonReplyMessage.
-export type NonReplyMessage = NonReplyMessageOutput | NonReplyMessageCallJS;
+export type NonReplyMessage =
+  | NonReplyMessageOutput
+  | NonReplyMessageCallJS
+  | NonReplyMessagePackageDownloads
+  | NonReplyMessageAppStage;
+
+export interface NonReplyMessageAppStage {
+  type: "nonreply";
+  subtype: "appStage";
+  stage: AppStage;
+  runId: number | null;
+}
+
+export interface NonReplyMessagePackageDownloads {
+  type: "nonreply";
+  subtype: "packageDownloads";
+  counts: PackageDownloadCounts;
+}
 
 export interface NonReplyMessageOutput {
   type: "nonreply";

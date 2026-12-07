@@ -307,6 +307,8 @@ export function clearEngineSingleton(engine: AppEngine): void {
 // How many App components on this page use each engine. A restart is only
 // safe when this App is the sole user: with several apps on one page, one
 // engine per page is the rule and a later app runs on the engine's version.
+// Viewer keeps a matching count in the load-status store (registerViewer) for
+// the loading screen.
 const appInstances: Record<AppEngine, number> = { python: 0, r: 0 };
 
 function startEngine(

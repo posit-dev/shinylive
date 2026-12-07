@@ -1,4 +1,6 @@
 .loading-status {
+  /* Lets the stage text switch layout by the viewer's width (below). */
+  container: loading-status / inline-size;
   position: absolute;
   inset: 0;
   display: flex;
@@ -23,8 +25,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* Full width so the stage text's max-width resolves against the viewer rather
-     than against the much narrower animation. */
+  /* Full width so .loading-below's 5% insets are measured against the viewer
+     rather than against the much narrower animation. */
   width: 100%;
   box-sizing: border-box;
   padding: 1rem;
@@ -36,19 +38,85 @@
 
 /* Out of flow, so appearing cannot grow the centred column and shift the
    animation upwards. */
-.loading-status .loading-stage {
+.loading-status .loading-below {
   position: absolute;
   top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: 90%;
+  left: 5%;
+  right: 5%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  animation: loading-animation-fade-in 0.5s;
+}
+
+/* About as wide as the animation's widest row. */
+.loading-status .loading-progress {
+  width: 72px;
+  height: 3px;
+  border-radius: 2px;
+  background-color: #eeeeee;
+  overflow: hidden;
+}
+
+.loading-status .loading-progress-fill {
+  height: 100%;
+  background-color: #bbbbbb;
+  transition: width 0.3s ease-out;
+}
+
+/* Two equal columns meet under the centre of the animation: the first word
+   ends there and the rest starts there, so the line does not jump sideways as
+   the text changes. */
+.loading-status .loading-stage {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 0.3em;
   margin: 0;
-  text-align: center;
+  /* Same-width digits, so "(9 of 26)" to "(10 of 26)" moves less. */
+  font-variant-numeric: tabular-nums;
   font-size: 0.7rem;
   font-style: italic;
   font-weight: 400;
   line-height: 1.4;
   color: #9a9a9a;
-  animation: loading-animation-fade-in 0.5s;
+}
+
+.loading-status .loading-stage-lead {
+  text-align: right;
+}
+
+.loading-status .loading-stage-rest {
+  text-align: left;
+}
+
+.loading-status .loading-stage-only {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+
+/* Read by screen readers only. */
+.loading-status .loading-stage-announce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* R's line, and Python's in a narrow viewer (below). */
+.loading-status .loading-stage-plain {
+  display: block;
+  text-align: center;
+}
+
+/* In a narrow viewer, half the width is too little for the longer texts, which
+   would wrap onto two lines. Fall back to one centred line there. */
+@container loading-status (max-width: 380px) {
+  .loading-status .loading-stage {
+    display: block;
+    text-align: center;
+  }
 }

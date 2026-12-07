@@ -184,9 +184,51 @@ traceback both in the terminal and in the Viewer error.
   optional per-version lock (`pyodide-<version>/pyodide-lock-shiny-<minor>.json`) and webR image
   files.
 - `src/hooks/useLoadStatus.ts` — `useSyncExternalStore` wrapper.
-- `src/Components/LoadingStatus.tsx` — spinner; stage text appears only after 3 s
-  (`STATUS_DELAY_MS`). At `ready` it says "Loading packages and starting app…", since app
-  imports and startup still remain.
+- `src/Components/LoadingStatus.tsx` — spinner with the stage text, shown at once (no delay). At
+  `ready` the text follows the app start step (`appStage` in the store): "Starting Shiny…"
+  (`import shiny`, about a second on a fresh engine), "Installing requirements…" (only with a
+  requirements.txt), "Loading packages…", then "Running app.py…" (the app's own imports, often the
+  longest). The two download steps add "(3 of 7)" while downloads are in flight. `_start_app`
+  reports each step through `_report_app_stage`, which calls `js.shinyliveAppStage` (defined by
+  the worker, which posts an `appStage` non-reply message); on a main-thread Pyodide the function
+  is absent and the text stays "Starting app…". R reports no steps; its `ready` text stays
+  "Loading packages and starting app…", since R's `.start_app` installs any missing R packages
+  (`webr::install`). After the app starts the screen hides, before the app page has connected
+  and drawn its first outputs.
+  For Python, `StageLine` splits the text at its first space into two equal grid columns that meet
+  under the centre of the animation, so the line does not jump sideways as the text changes. R
+  shows one plain centred line and no progress bar.
+  For Python, a thin bar sits between the animation and the text. `progressFraction` gives each
+  step a share (`STEPS`, from step times measured on a cached load), and the two download
+  steps fill their share by count. The last step (running the app) has no share, so reaching it
+  fills the bar; the loading screen goes away when it finishes. `setAppStage` starts the count over, so each step counts only
+  its own downloads. The total still grows within a step as Pyodide finds more imports, so the
+  component holds the furthest point reached and the bar never moves backwards. Viewer passes a
+  new `runId` on every `runApp`, and `LoadingStatus` uses it as the `key` of `ProgressBar` only, so
+  the bar starts over while the hex animation keeps running (keying all of `LoadingStatus` would
+  replay the animation's fade-in at each start). The run id also goes to `_start_app(run_id=...)`
+  and back with each step: a re-run can begin while the older `_start_app` is still running in the
+  worker, so `setAppStage` ignores steps whose id is not the one given to `resetAppProgress`. In the
+  worker, `createCountingSwitch` (src/package-downloads.ts) turns download counting off when the
+  newest start reaches "app-run" or ends (`_start_app` reports the end in a `finally`, so failures
+  count too) and on again at its next step, so fetches made by a running app are not counted.
+- **Known limit, pages with several apps:** the load-status store is one per engine, and a page runs
+  one engine for all its apps (a Quarto page with several Python apps), so app steps and download
+  counts from different apps would mix: app B's start resets app A's step, and every screen shows
+  whichever app reported last. Each Viewer registers with `registerViewer()`; while more than one
+  Viewer is on the engine, the loading screen hides the app steps and counts once the engine is
+  ready, showing only "Starting app…" with a full bar (one last step, like R). The engine steps are shown,
+  since the engine really is shared. Showing per-app steps would need `_start_app` to send its app
+  name and the store to key the step by app; download counts still could not be split per app,
+  because they come from one shared `fetch` wrapper.
+- `src/package-downloads.ts` — `countPackageDownloads` wraps the worker's global `fetch` and
+  counts `.whl`/`.zip` downloads (started, and finished once a clone of the body is read).
+  Pyodide's `loadPackage` only logs "Loading a, b, c" and "Loaded a, b, c" per batch, so fetch is
+  the only per-package signal; it also catches micropip wheels. The worker posts the totals as a
+  `packageDownloads` non-reply message, `WebWorkerPyodideProxy` passes them to
+  `setPackageDownloads`, and `Viewer` calls `resetAppProgress()` before each Python app
+  start. The total grows in steps, one per `loadPackagesFromImports` batch. Worker mode only;
+  R has no count.
 
 For Python, `initPyodide` sets `engine-download` before the wasm check and `loadPyodideProxy`
 (so it covers download and interpreter boot), `engine-start` before `load_python_pre`, then

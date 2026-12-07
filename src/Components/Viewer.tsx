@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useLoadStatus } from "../hooks/useLoadStatus";
 import type { EngineName } from "../load-status";
-import { ENGINE_LABEL } from "../load-status";
+import { ENGINE_LABEL, loadStatusStore } from "../load-status";
 import type { PyodideProxy } from "../pyodide-proxy";
 import { rCharacterField } from "../r-status";
 import * as utils from "../utils";
@@ -185,6 +185,12 @@ export function ViewerError({
   );
 }
 
+// Ids for app starts, unique across every Viewer on the page.
+let lastRunId = 0;
+function nextRunId(): number {
+  return ++lastRunId;
+}
+
 async function resetPyAppFrame(
   pyodide: PyodideProxy,
   appName: string,
@@ -252,6 +258,14 @@ export function Viewer({
     null,
   );
   const engineStatus = useLoadStatus(engine);
+  // The id of the latest app start. It starts the loading bar over for each
+  // start, even when the previous start is still loading.
+  const [runId, setRunId] = React.useState(0);
+
+  // Lets the loading screen tell whether other apps share this engine. App.tsx
+  // keeps its own count (appInstances) for engine restarts; the two count the
+  // same apps, since each App renders one Viewer.
+  React.useEffect(() => loadStatusStore(engine).registerViewer(), [engine]);
 
   // Add effect to monitor iframe title changes
   React.useEffect(() => {
@@ -299,6 +313,7 @@ export function Viewer({
           throw new Error("Viewer iframe is not yet initialized");
 
         setAppRunningState("loading");
+        setRunId(nextRunId());
 
         if (typeof appCode === "string") {
           appCode = [
@@ -427,6 +442,8 @@ export function Viewer({
           throw new Error("Viewer iframe is not yet initialized");
 
         setAppRunningState("loading");
+        const startRunId = nextRunId();
+        setRunId(startRunId);
 
         if (typeof appCode === "string") {
           appCode = [
@@ -440,6 +457,9 @@ export function Viewer({
 
         const appName = appInfo.appName;
 
+        // Show only this start's steps and downloads on the loading screen.
+        loadStatusStore("python").resetAppProgress(startRunId);
+
         // Save the code in /home/pyodide/{appName} so we can load it as a
         // module.
         await pyodideproxy.callPyAsync({
@@ -450,7 +470,7 @@ export function Viewer({
         await pyodideproxy.callPyAsync({
           fnName: ["_start_app"],
           args: [appName],
-          kwargs: { dev_mode: devMode },
+          kwargs: { dev_mode: devMode, run_id: startRunId },
         });
 
         appInfo.setServing(true);
@@ -515,7 +535,7 @@ export function Viewer({
         />
       ) : appRunningState === "loading" ? (
         <div className="loading-wrapper">
-          <LoadingStatus engine={engine} />
+          <LoadingStatus runId={runId} engine={engine} />
         </div>
       ) : null}
     </div>

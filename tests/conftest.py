@@ -99,10 +99,9 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         type=int,
         default=4000,
         help=(
-            "Milliseconds to hold the engine's core wasm before answering. "
-            "LoadingStatus only shows text after 3s (STATUS_DELAY_MS), so the "
-            "default leaves about a second of visible status. Turn it up to "
-            "watch the stages by hand."
+            "Milliseconds to hold the engine's core wasm before answering, "
+            "which keeps the loader on its download step that long. Turn it "
+            "up to watch the stages by hand."
         ),
     )
 
