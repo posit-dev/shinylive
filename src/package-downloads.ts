@@ -39,10 +39,13 @@ async function drain(response: Response): Promise<void> {
 }
 
 // Returns a fetch that calls `onChange` with running totals each time a
-// package download starts or finishes (finished includes failures).
+// package download starts or finishes (finished includes failures). Only
+// fetches made while `isCounting()` is true are counted (and their copies
+// read); others, such as a .zip the running app fetches, pass through.
 export function countPackageDownloads(
   baseFetch: Fetch,
   onChange: (counts: PackageDownloadCounts) => void,
+  isCounting: () => boolean = () => true,
 ): Fetch {
   const counts: PackageDownloadCounts = { started: 0, finished: 0 };
   const report = () => onChange({ ...counts });
@@ -52,7 +55,7 @@ export function countPackageDownloads(
   };
 
   return async (input, init) => {
-    if (!isPackageFile(input)) return baseFetch(input, init);
+    if (!isCounting() || !isPackageFile(input)) return baseFetch(input, init);
 
     counts.started++;
     report();

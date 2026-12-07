@@ -154,18 +154,39 @@ export function progressFraction(
 
 // Shows every stage as soon as it starts, so the user always sees what the
 // wait is for.
-export function LoadingStatus({ engine }: { engine: EngineName }) {
-  const status = useLoadStatus(engine);
-
-  // The package total grows as Pyodide finds more imports (7, then 26), which
-  // would move the bar backwards; hold the furthest point instead. Viewer
-  // remounts this component for each app start, which starts it over.
-  // Updating state during render is React's pattern for state derived from
-  // props, and is safe if the render is thrown away.
-  const fraction = progressFraction(engine, status);
+// The package total grows as Pyodide finds more imports (7, then 26), which
+// would move the bar backwards; hold the furthest point instead. LoadingStatus
+// gives this a new `key` for each app start, which starts it over without
+// restarting the animation above it. Updating state during render is React's
+// pattern for state derived from props, and is safe if the render is thrown
+// away.
+function ProgressBar({ fraction }: { fraction: number }) {
   const [furthest, setFurthest] = React.useState(fraction);
   if (fraction > furthest) setFurthest(fraction);
   const percent = Math.round(Math.max(furthest, fraction) * 100);
+  return (
+    <div
+      className="loading-progress"
+      role="progressbar"
+      aria-label="Loading progress"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent}
+    >
+      <div className="loading-progress-fill" style={{ width: `${percent}%` }} />
+    </div>
+  );
+}
+
+// `runId` is the app start this screen is for (0 before the first start).
+export function LoadingStatus({
+  engine,
+  runId = 0,
+}: {
+  engine: EngineName;
+  runId?: number;
+}) {
+  const status = useLoadStatus(engine);
 
   return (
     <div className="loading-status">
@@ -173,19 +194,10 @@ export function LoadingStatus({ engine }: { engine: EngineName }) {
         <LoadingAnimation />
         {/* Out of flow, so it cannot shift the animation. */}
         <div className="loading-below">
-          <div
-            className="loading-progress"
-            role="progressbar"
-            aria-label="Loading progress"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percent}
-          >
-            <div
-              className="loading-progress-fill"
-              style={{ width: `${percent}%` }}
-            />
-          </div>
+          <ProgressBar
+            key={runId}
+            fraction={progressFraction(engine, status)}
+          />
           <StageLine text={stageText(engine, status)} />
         </div>
       </div>

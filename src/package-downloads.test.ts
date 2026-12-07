@@ -93,6 +93,23 @@ describe("countPackageDownloads", () => {
     expect(seen.at(-1)).toEqual({ started: 1, finished: 1 });
   });
 
+  test("leaves package files alone while counting is off", async () => {
+    const response = new Response("zip");
+    const baseFetch = jest.fn(async () => response) as unknown as Fetch;
+    const onChange = jest.fn();
+    let counting = false;
+    const counted = countPackageDownloads(baseFetch, onChange, () => counting);
+
+    expect(await counted("https://x/data.zip")).toBe(response);
+    expect(onChange).not.toHaveBeenCalled();
+    // The body was not read by the counter.
+    expect(response.bodyUsed).toBe(false);
+
+    counting = true;
+    await counted("https://x/a.whl");
+    expect(onChange).toHaveBeenCalled();
+  });
+
   test("passes other requests through without counting", async () => {
     const response = new Response("{}");
     const baseFetch = jest.fn(async () => response) as unknown as Fetch;

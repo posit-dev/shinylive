@@ -258,8 +258,8 @@ export function Viewer({
     null,
   );
   const engineStatus = useLoadStatus(engine);
-  // The id of the latest app start. It gives each start a fresh loading
-  // screen, even when the previous start is still loading.
+  // The id of the latest app start. It starts the loading bar over for each
+  // start, even when the previous start is still loading.
   const [runId, setRunId] = React.useState(0);
 
   // Lets the loading screen tell whether other apps share this engine. App.tsx
@@ -535,7 +535,7 @@ export function Viewer({
         />
       ) : appRunningState === "loading" ? (
         <div className="loading-wrapper">
-          <LoadingStatus key={runId} engine={engine} />
+          <LoadingStatus runId={runId} engine={engine} />
         </div>
       ) : null}
     </div>

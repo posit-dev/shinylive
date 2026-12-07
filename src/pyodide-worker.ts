@@ -99,15 +99,25 @@ self.stderr_callback = function (s: string) {
   self.postMessage({ type: "nonreply", subtype: "output", stderr: s });
 };
 
+// Count only while the engine or an app is starting: from load until an app
+// reaches "app-run", then again from the next app's first step. Fetches the
+// running app makes itself are left alone.
+let countingDownloads = true;
+
 // Report package download counts to the main thread for the loading screen.
 // Set before Pyodide loads, since it looks up the global fetch on each call.
-self.fetch = countPackageDownloads(self.fetch.bind(self) as Fetch, (counts) => {
-  self.postMessage({ type: "nonreply", subtype: "packageDownloads", counts });
-});
+self.fetch = countPackageDownloads(
+  self.fetch.bind(self) as Fetch,
+  (counts) => {
+    self.postMessage({ type: "nonreply", subtype: "packageDownloads", counts });
+  },
+  () => countingDownloads,
+);
 
 // Called from _start_app (via `import js`) as each app start step begins.
 // Python's None arrives as undefined.
 self.shinyliveAppStage = (stage: AppStage, runId?: number | null) => {
+  countingDownloads = stage !== "app-run";
   self.postMessage({
     type: "nonreply",
     subtype: "appStage",

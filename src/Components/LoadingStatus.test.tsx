@@ -263,3 +263,40 @@ describe("progressFraction never passes 1", () => {
     ).toBeLessThanOrEqual(1);
   });
 });
+
+describe("LoadingStatus on a new app start", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    resetLoadStatusStores();
+    loadStatusStore("python").resetAppProgress(1);
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  test("starts the bar over but keeps the animation", () => {
+    const store = loadStatusStore("python");
+    act(() => store.set("ready"));
+    act(() => store.setAppStage("app-run", 1));
+    act(() => root.render(<LoadingStatus engine="python" runId={1} />));
+    const animation = container.querySelector(".loading-animation");
+    const percent = () =>
+      container
+        .querySelector('[role="progressbar"]')
+        ?.getAttribute("aria-valuenow");
+    expect(percent()).toBe("100");
+
+    act(() => store.resetAppProgress(2));
+    act(() => root.render(<LoadingStatus engine="python" runId={2} />));
+    // Same element, so its fade-in and pulse do not restart.
+    expect(container.querySelector(".loading-animation")).toBe(animation);
+    expect(Number(percent())).toBeLessThan(100);
+  });
+});
