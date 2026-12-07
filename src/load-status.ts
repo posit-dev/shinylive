@@ -19,7 +19,7 @@ export type LoadStage =
   | "ready"
   | "failed";
 
-// Package downloads since the last resetAppProgress(): `done` of `total`
+// Package downloads in the current step: `done` of `total`
 // have finished.
 export type PackageProgress = { done: number; total: number };
 
@@ -39,6 +39,7 @@ export type LoadStatusStore = {
   set: (stage: LoadStage, error?: string) => void;
   // Takes the running totals from countPackageDownloads().
   setPackageDownloads: (counts: PackageDownloadCounts) => void;
+  // Also starts the package count over.
   setAppStage: (appStage: AppStage) => void;
   // Clears the app stage and starts the package count over. Called before
   // each app (re)start.
@@ -66,7 +67,7 @@ function createLoadStatusStore(): LoadStatusStore {
   let status: LoadStatus = IDLE;
   const listeners = new Set<() => void>();
   // countPackageDownloads() totals never go down, so the count shown is
-  // measured from the totals at the last resetAppProgress().
+  // measured from the totals when the current step began.
   let counts = NO_COUNTS;
   let baseline = NO_COUNTS;
 
@@ -102,9 +103,12 @@ function createLoadStatusStore(): LoadStatusStore {
       updatePackages();
     },
 
+    // Each step counts only its own downloads, so "Loading packages" does not
+    // start at "(7 of 8)" after requirements.txt installed 7.
     setAppStage: (appStage: AppStage) => {
       if (status.appStage === appStage) return;
-      update({ ...status, appStage });
+      baseline = counts;
+      update({ ...status, appStage, packages: NO_PACKAGES });
     },
 
     resetAppProgress: () => {

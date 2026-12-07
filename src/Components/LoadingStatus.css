@@ -35,14 +35,39 @@
 }
 
 /* Out of flow, so appearing cannot grow the centred column and shift the
-   animation upwards. Two equal columns meet under the centre of the animation:
-   the first word ends there and the rest starts there, so the line does not
-   jump sideways as the text changes. */
-.loading-status .loading-stage {
+   animation upwards. */
+.loading-status .loading-below {
   position: absolute;
   top: 100%;
   left: 5%;
   right: 5%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  animation: loading-animation-fade-in 0.5s;
+}
+
+/* About as wide as the animation's widest row. */
+.loading-status .loading-progress {
+  width: 72px;
+  height: 3px;
+  border-radius: 2px;
+  background-color: #eeeeee;
+  overflow: hidden;
+}
+
+.loading-status .loading-progress-fill {
+  height: 100%;
+  background-color: #bbbbbb;
+  transition: width 0.3s ease-out;
+}
+
+/* Two equal columns meet under the centre of the animation: the first word
+   ends there and the rest starts there, so the line does not jump sideways as
+   the text changes. */
+.loading-status .loading-stage {
+  width: 100%;
   display: grid;
   grid-template-columns: 1fr 1fr;
   column-gap: 0.3em;
@@ -54,7 +79,6 @@
   font-weight: 400;
   line-height: 1.4;
   color: #9a9a9a;
-  animation: loading-animation-fade-in 0.5s;
 }
 
 .loading-status .loading-stage-lead {

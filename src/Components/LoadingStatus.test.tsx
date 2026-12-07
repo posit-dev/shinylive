@@ -4,7 +4,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { act } from "react-dom/test-utils";
 import type { AppStage, LoadStatus } from "../load-status";
 import { loadStatusStore, resetLoadStatusStores } from "../load-status";
-import { LoadingStatus, StageLine, stageText } from "./LoadingStatus";
+import {
+  LoadingStatus,
+  progressFraction,
+  StageLine,
+  stageText,
+} from "./LoadingStatus";
 
 // See HeaderBar.test.tsx: keeps React's scheduler off node's MessageChannel.
 jest.mock("scheduler", () => {
@@ -112,5 +117,89 @@ describe("StageLine", () => {
       rest: undefined,
       whole: "Loading…",
     });
+  });
+});
+
+describe("progressFraction", () => {
+  const py = (s: LoadStatus) => progressFraction("python", s);
+
+  test("starts at 0 and only grows through the Python steps", () => {
+    const order = [
+      status("idle"),
+      status("engine-download"),
+      status("engine-start"),
+      status("ready"),
+      status("ready", "shiny-import"),
+      status("ready", "requirements"),
+      status("ready", "packages", 0, 4),
+      status("ready", "packages", 2, 4),
+      status("ready", "packages", 4, 4),
+      status("ready", "app-run"),
+    ];
+    const values = order.map(py);
+    expect(values[0]).toBe(0);
+    for (let i = 1; i < values.length; i++) {
+      expect(values[i]).toBeGreaterThanOrEqual(values[i - 1]);
+    }
+    expect(values.at(-1)).toBeLessThan(1);
+  });
+
+  test("download counts fill the packages part smoothly", () => {
+    const start = py(status("ready", "packages", 0, 4));
+    const half = py(status("ready", "packages", 2, 4));
+    const end = py(status("ready", "packages", 4, 4));
+    expect(half - start).toBeCloseTo((end - start) / 2);
+    expect(end).toBeCloseTo(py(status("ready", "app-run")));
+  });
+
+  test("a count does not move the bar past a step without downloads", () => {
+    expect(py(status("ready", "app-run", 26, 26))).toBeCloseTo(
+      py(status("ready", "app-run")),
+    );
+  });
+
+  test("R moves through its three steps", () => {
+    const r = (s: LoadStatus) => progressFraction("r", s);
+    expect(r(status("engine-download"))).toBe(0);
+    expect(r(status("engine-start"))).toBeGreaterThan(0);
+    expect(r(status("ready"))).toBeGreaterThan(r(status("engine-start")));
+  });
+});
+
+describe("LoadingStatus progress bar", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    resetLoadStatusStores();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const shownPercent = () =>
+    Number(
+      container
+        .querySelector('[role="progressbar"]')
+        ?.getAttribute("aria-valuenow"),
+    );
+
+  test("never moves backwards when the package total grows", () => {
+    const store = loadStatusStore("python");
+    act(() => root.render(<LoadingStatus engine="python" />));
+    act(() => store.set("ready"));
+    act(() => store.setAppStage("packages"));
+    act(() => store.setPackageDownloads({ started: 7, finished: 6 }));
+    const before = shownPercent();
+    // Pyodide finds more imports: 6 of 7 becomes 7 of 26.
+    act(() => store.setPackageDownloads({ started: 26, finished: 7 }));
+    expect(shownPercent()).toBe(before);
+    act(() => store.setPackageDownloads({ started: 26, finished: 26 }));
+    expect(shownPercent()).toBeGreaterThan(before);
   });
 });

@@ -282,6 +282,16 @@ describe("app stage", () => {
     expect(store.get().appStage).toBeNull();
   });
 
+  test("setAppStage() starts the package count over", () => {
+    const store = loadStatusStore("python");
+    store.setAppStage("requirements");
+    store.setPackageDownloads({ started: 7, finished: 7 });
+    store.setAppStage("packages");
+    expect(store.get().packages).toEqual({ done: 0, total: 0 });
+    store.setPackageDownloads({ started: 8, finished: 7 });
+    expect(store.get().packages).toEqual({ done: 0, total: 1 });
+  });
+
   test("reset() clears the step", () => {
     const store = loadStatusStore("python");
     store.setAppStage("packages");

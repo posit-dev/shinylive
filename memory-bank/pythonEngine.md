@@ -195,6 +195,11 @@ traceback both in the terminal and in the Viewer error.
   the app page has connected and drawn its first outputs.
   `StageLine` splits the text at its first space into two equal grid columns that meet under the
   centre of the animation, so the line does not jump sideways as the text changes.
+  A thin bar sits between the animation and the text. `progressFraction` gives each step a share
+  (`STEPS`; Python's from step times measured on a cached load, R's guessed), and the two download
+  steps fill their share by count. `setAppStage` starts the count over, so each step counts only
+  its own downloads. The total still grows within a step as Pyodide finds more imports, so the
+  component holds the furthest point reached and the bar never moves backwards.
 - `src/package-downloads.ts` — `countPackageDownloads` wraps the worker's global `fetch` and
   counts `.whl`/`.zip` downloads (started, and finished once a clone of the body is read).
   Pyodide's `loadPackage` only logs "Loading a, b, c" and "Loaded a, b, c" per batch, so fetch is
