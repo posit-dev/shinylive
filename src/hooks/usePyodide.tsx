@@ -355,9 +355,20 @@ async def _install_requirements_from_dir(dir: str, run_id = None) -> None:
             # requirements of each extra and install them manually if needed.
             dist = importlib.metadata.distribution(pkg_name)
 
-            provided_extras = set(dist.metadata.get_all("Provides-Extra") or [])
-            valid_extras = extras & provided_extras
-            invalid_extras = extras - valid_extras
+            # Extra names are compared in normalized form (PEP 685): lowercase,
+            # with each run of "-", "_" and "." made one "-". So "embedding_atlas"
+            # matches an extra the package lists as "embedding-atlas".
+            def _norm_extra(name):
+                return re.sub(r"[-_.]+", "-", name).lower()
+
+            provided_extras = {
+                _norm_extra(e) for e in dist.metadata.get_all("Provides-Extra") or []
+            }
+            requested_extras = {_norm_extra(e): e for e in extras}
+            valid_extras = [e for e in requested_extras if e in provided_extras]
+            invalid_extras = [
+                e for n, e in requested_extras.items() if n not in provided_extras
+            ]
             if len(invalid_extras):
                 raise ValueError(
                     f"Invalid extras for package {pkg_name}: {','.join(invalid_extras)}. "
@@ -371,8 +382,10 @@ async def _install_requirements_from_dir(dir: str, run_id = None) -> None:
                 # into just the package name: 'libsass'
                 extra_reqs = [
                     r for r in pkg_reqs
-                    if f'extra == "{extra}"' in str(r)
-                    or f"extra == '{extra}'" in str(r)
+                    if extra in {
+                        _norm_extra(m)
+                        for m in re.findall(r"""extra *== *["']([^"']+)["']""", str(r))
+                    }
                 ]
 
                 for extra_req in extra_reqs:
