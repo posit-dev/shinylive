@@ -54,6 +54,29 @@ function appStageText(
   }
 }
 
+// Splits the text at its first space, so the first word sits right of the
+// centre line and the rest left of it. The space then stays put as the text
+// changes ("Loading|packages…", "Running|app.py…") instead of the whole line
+// shifting. The text content is still the full sentence, for screen readers.
+export function StageLine({ text }: { text: string }) {
+  const space = text.indexOf(" ");
+  const lead = space === -1 ? text : text.slice(0, space);
+  const rest = space === -1 ? "" : text.slice(space + 1);
+  return (
+    <p className="loading-stage" role="status" aria-live="polite">
+      {rest ? (
+        <>
+          <span className="loading-stage-lead">{lead}</span>{" "}
+          <span className="loading-stage-rest">{rest}</span>
+        </>
+      ) : (
+        // One word: nothing to split, so centre it across both columns.
+        <span className="loading-stage-only">{lead}</span>
+      )}
+    </p>
+  );
+}
+
 // Shows every stage as soon as it starts, so the user always sees what the
 // wait is for.
 export function LoadingStatus({ engine }: { engine: EngineName }) {
@@ -63,9 +86,7 @@ export function LoadingStatus({ engine }: { engine: EngineName }) {
     <div className="loading-status">
       <div className="loading-content">
         <LoadingAnimation />
-        <p className="loading-stage" role="status" aria-live="polite">
-          {stageText(engine, status)}
-        </p>
+        <StageLine text={stageText(engine, status)} />
       </div>
     </div>
   );

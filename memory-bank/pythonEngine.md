@@ -193,6 +193,8 @@ traceback both in the terminal and in the Viewer error.
   the worker, which posts an `appStage` non-reply message); on a main-thread Pyodide the function
   is absent and the text stays "Starting app…". After the app starts the screen hides, before
   the app page has connected and drawn its first outputs.
+  `StageLine` splits the text at its first space into two equal grid columns that meet under the
+  centre of the animation, so the line does not jump sideways as the text changes.
 - `src/package-downloads.ts` — `countPackageDownloads` wraps the worker's global `fetch` and
   counts `.whl`/`.zip` downloads (started, and finished once a clone of the body is read).
   Pyodide's `loadPackage` only logs "Loading a, b, c" and "Loaded a, b, c" per batch, so fetch is

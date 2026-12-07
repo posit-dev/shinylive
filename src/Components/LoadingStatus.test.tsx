@@ -1,9 +1,10 @@
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { act } from "react-dom/test-utils";
 import type { AppStage, LoadStatus } from "../load-status";
 import { loadStatusStore, resetLoadStatusStores } from "../load-status";
-import { LoadingStatus, stageText } from "./LoadingStatus";
+import { LoadingStatus, StageLine, stageText } from "./LoadingStatus";
 
 // See HeaderBar.test.tsx: keeps React's scheduler off node's MessageChannel.
 jest.mock("scheduler", () => {
@@ -83,5 +84,33 @@ describe("LoadingStatus", () => {
     act(() => store.setPackageDownloads({ started: 4, finished: 4 }));
     act(() => store.setAppStage("app-run"));
     expect(shownText()).toBe("Running app.py…");
+  });
+});
+
+describe("StageLine", () => {
+  const parts = (text: string) => {
+    const div = document.createElement("div");
+    div.innerHTML = renderToStaticMarkup(<StageLine text={text} />);
+    return {
+      lead: div.querySelector(".loading-stage-lead")?.textContent,
+      rest: div.querySelector(".loading-stage-rest")?.textContent,
+      whole: div.querySelector('[role="status"]')?.textContent,
+    };
+  };
+
+  test("splits at the first space and keeps the full sentence", () => {
+    expect(parts("Loading packages (3 of 7)…")).toEqual({
+      lead: "Loading",
+      rest: "packages (3 of 7)…",
+      whole: "Loading packages (3 of 7)…",
+    });
+  });
+
+  test("centres a single word instead of splitting it", () => {
+    expect(parts("Loading…")).toEqual({
+      lead: undefined,
+      rest: undefined,
+      whole: "Loading…",
+    });
   });
 });

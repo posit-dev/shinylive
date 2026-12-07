@@ -35,20 +35,37 @@
 }
 
 /* Out of flow, so appearing cannot grow the centred column and shift the
-   animation upwards. */
+   animation upwards. Two equal columns meet under the centre of the animation:
+   the first word ends there and the rest starts there, so the line does not
+   jump sideways as the text changes. */
 .loading-status .loading-stage {
   position: absolute;
   top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: 90%;
+  left: 5%;
+  right: 5%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 0.3em;
   margin: 0;
-  text-align: center;
+  /* Same-width digits, so "(9 of 26)" to "(10 of 26)" moves less. */
+  font-variant-numeric: tabular-nums;
   font-size: 0.7rem;
   font-style: italic;
   font-weight: 400;
   line-height: 1.4;
   color: #9a9a9a;
   animation: loading-animation-fade-in 0.5s;
+}
+
+.loading-status .loading-stage-lead {
+  text-align: right;
+}
+
+.loading-status .loading-stage-rest {
+  text-align: left;
+}
+
+.loading-status .loading-stage-only {
+  grid-column: 1 / -1;
+  text-align: center;
 }
