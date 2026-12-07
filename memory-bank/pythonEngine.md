@@ -195,10 +195,11 @@ traceback both in the terminal and in the Viewer error.
   "Loading packages and starting app…", since R's `.start_app` installs any missing R packages
   (`webr::install`). After the app starts the screen hides, before the app page has connected
   and drawn its first outputs.
-  `StageLine` splits the text at its first space into two equal grid columns that meet under the
-  centre of the animation, so the line does not jump sideways as the text changes.
-  A thin bar sits between the animation and the text. `progressFraction` gives each step a share
-  (`STEPS`; Python's from step times measured on a cached load, R's guessed), and the two download
+  For Python, `StageLine` splits the text at its first space into two equal grid columns that meet
+  under the centre of the animation, so the line does not jump sideways as the text changes. R
+  shows one plain centred line and no progress bar.
+  For Python, a thin bar sits between the animation and the text. `progressFraction` gives each
+  step a share (`STEPS`, from step times measured on a cached load), and the two download
   steps fill their share by count. The last step (running the app) has no share, so reaching it
   fills the bar; the loading screen goes away when it finishes. `setAppStage` starts the count over, so each step counts only
   its own downloads. The total still grows within a step as Pyodide finds more imports, so the

@@ -122,6 +122,24 @@ describe("LoadingStatus", () => {
     expect(line?.getAttribute("aria-hidden")).toBe("true");
   });
 
+  test("R shows one plain line and no progress bar", () => {
+    loadStatusStore("r").set("ready");
+    act(() => root.render(<LoadingStatus engine="r" />));
+    expect(container.querySelector('[role="progressbar"]')).toBeNull();
+    expect(container.querySelector(".loading-stage-lead")).toBeNull();
+    const line = container.querySelector(".loading-stage");
+    expect(line?.classList.contains("loading-stage-plain")).toBe(true);
+    expect(line?.textContent).toBe("Loading packages and starting app…");
+  });
+
+  test("Python shows the bar and the split line", () => {
+    act(() => root.render(<LoadingStatus engine="python" />));
+    expect(container.querySelector('[role="progressbar"]')).not.toBeNull();
+    expect(container.querySelector(".loading-stage-lead")?.textContent).toBe(
+      "Downloading",
+    );
+  });
+
   test("follows stage and package changes as they happen", () => {
     const store = loadStatusStore("python");
     act(() => root.render(<LoadingStatus engine="python" />));
@@ -166,7 +184,7 @@ describe("StageLine", () => {
 });
 
 describe("progressFraction", () => {
-  const py = (s: LoadStatus) => progressFraction("python", s);
+  const py = progressFraction;
 
   test("starts at 0 and only grows through the Python steps", () => {
     const order = [
@@ -203,21 +221,12 @@ describe("progressFraction", () => {
       py(status("ready", "shiny-import")),
     );
   });
-
-  test("R moves through its three steps", () => {
-    const r = (s: LoadStatus) => progressFraction("r", s);
-    expect(r(status("idle"))).toBe(0);
-    expect(r(status("engine-download"))).toBe(0);
-    expect(r(status("engine-start"))).toBeGreaterThan(0);
-    expect(r(status("engine-start"))).toBeLessThan(1);
-    expect(r(status("ready"))).toBe(1);
-  });
 });
 
 describe("progressFraction when loading failed", () => {
   // Viewer shows the error screen instead, so 0 only has to be harmless.
-  test.each(["python", "r"] as const)("%s -> 0", (engine) => {
-    expect(progressFraction(engine, status("failed"))).toBe(0);
+  test("-> 0", () => {
+    expect(progressFraction(status("failed"))).toBe(0);
   });
 });
 
@@ -267,17 +276,15 @@ describe("several apps on one page", () => {
     expect(stageText("python", many(status("ready", "packages", 3, 7)))).toBe(
       "Starting app…",
     );
-    expect(progressFraction("python", many(status("ready", "packages")))).toBe(
-      1,
-    );
+    expect(progressFraction(many(status("ready", "packages")))).toBe(1);
   });
 
   test("still shows the engine steps", () => {
     expect(stageText("python", many(status("engine-start")))).toBe(
       "Starting Python…",
     );
-    expect(progressFraction("python", many(status("engine-start")))).toBe(
-      progressFraction("python", status("engine-start")),
+    expect(progressFraction(many(status("engine-start")))).toBe(
+      progressFraction(status("engine-start")),
     );
   });
 });
@@ -285,7 +292,7 @@ describe("several apps on one page", () => {
 describe("progressFraction never passes 1", () => {
   test("even if done exceeds total", () => {
     expect(
-      progressFraction("python", status("ready", "packages", 5, 1)),
+      progressFraction(status("ready", "packages", 5, 1)),
     ).toBeLessThanOrEqual(1);
   });
 });

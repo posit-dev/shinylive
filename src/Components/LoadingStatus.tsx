@@ -88,73 +88,62 @@ export function StageLine({ text }: { text: string }) {
   );
 }
 
-// The steps in order, each with a share of the progress bar. Python's shares
-// are the step times measured on a cached load in Chromium (about 1.2 s, 0.6 s,
-// 0.9 s, up to 0.8 s, up to 0.5 s). R's are not measured yet. The last step
-// (running the app) has no share: reaching it fills the bar, and the loading
-// screen goes away once it finishes.
+// Python's steps in order, each with a share of the progress bar: the step
+// times measured on a cached load in Chromium (about 1.2 s, 0.6 s, 0.9 s, up to
+// 0.8 s, up to 0.5 s). The last step (running the app) has no share: reaching
+// it fills the bar, and the loading screen goes away once it finishes. R shows
+// no bar.
 type Step = { weight: number; matches: (status: LoadStatus) => boolean };
 
-const isEngineDownload = ({ stage }: LoadStatus) =>
-  stage === "idle" || stage === "engine-download";
-const isEngineStart = ({ stage }: LoadStatus) => stage === "engine-start";
-
-const STEPS: Record<EngineName, Step[]> = {
-  python: [
-    { weight: 1.2, matches: isEngineDownload },
-    { weight: 0.6, matches: isEngineStart },
-    {
-      weight: 0.9,
-      // Also the moment before _start_app's first report.
-      matches: (s) =>
-        s.stage === "ready" &&
-        (s.appStage === null || s.appStage === "shiny-import"),
-    },
-    {
-      // Only apps with a requirements.txt reach this step; the others skip
-      // past its part.
-      weight: 0.8,
-      matches: (s) => s.stage === "ready" && s.appStage === "requirements",
-    },
-    {
-      weight: 0.5,
-      matches: (s) => s.stage === "ready" && s.appStage === "packages",
-    },
-    {
-      weight: 0,
-      matches: (s) => s.stage === "ready" && s.appStage === "app-run",
-    },
-  ],
-  r: [
-    { weight: 3, matches: isEngineDownload },
-    { weight: 1, matches: isEngineStart },
-    { weight: 0, matches: (s) => s.stage === "ready" },
-  ],
-};
+const STEPS: Step[] = [
+  {
+    weight: 1.2,
+    matches: ({ stage }) => stage === "idle" || stage === "engine-download",
+  },
+  { weight: 0.6, matches: ({ stage }) => stage === "engine-start" },
+  {
+    weight: 0.9,
+    // Also the moment before _start_app's first report.
+    matches: (s) =>
+      s.stage === "ready" &&
+      (s.appStage === null || s.appStage === "shiny-import"),
+  },
+  {
+    // Only apps with a requirements.txt reach this step; the others skip
+    // past its part.
+    weight: 0.8,
+    matches: (s) => s.stage === "ready" && s.appStage === "requirements",
+  },
+  {
+    weight: 0.5,
+    matches: (s) => s.stage === "ready" && s.appStage === "packages",
+  },
+  {
+    weight: 0,
+    matches: (s) => s.stage === "ready" && s.appStage === "app-run",
+  },
+];
 
 // How far along the load is, from 0 to 1. Steps before the current one count
 // in full; the current one counts by its finished downloads, if it has any.
-export function progressFraction(
-  engine: EngineName,
-  status: LoadStatus,
-): number {
+export function progressFraction(status: LoadStatus): number {
   if (status.stage === "ready" && !showsAppSteps(status)) return 1;
-  const steps = STEPS[engine];
-  const total = steps.reduce((sum, step) => sum + step.weight, 0);
-  const index = steps.findIndex((step) => step.matches(status));
+  const total = STEPS.reduce((sum, step) => sum + step.weight, 0);
+  const index = STEPS.findIndex((step) => step.matches(status));
   // "failed": Viewer shows an error instead, so the value does not matter.
   if (index === -1) return 0;
 
-  const before = steps
-    .slice(0, index)
-    .reduce((sum, step) => sum + step.weight, 0);
+  const before = STEPS.slice(0, index).reduce(
+    (sum, step) => sum + step.weight,
+    0,
+  );
   // Only the two download steps can say how far along they are.
   const { done, total: count } = status.packages;
   const hasCount =
     status.stage === "ready" &&
     (status.appStage === "requirements" || status.appStage === "packages");
   const within = hasCount && count > 0 ? Math.min(done / count, 1) : 0;
-  return Math.min((before + steps[index].weight * within) / total, 1);
+  return Math.min((before + STEPS[index].weight * within) / total, 1);
 }
 
 const NO_COUNT = { done: 0, total: 0 };
@@ -212,11 +201,17 @@ export function LoadingStatus({
         <LoadingAnimation />
         {/* Out of flow, so it cannot shift the animation. */}
         <div className="loading-below">
-          <ProgressBar
-            key={runId}
-            fraction={progressFraction(engine, status)}
-          />
-          <StageLine text={stageText(engine, status)} />
+          {engine === "python" ? (
+            <>
+              <ProgressBar key={runId} fraction={progressFraction(status)} />
+              <StageLine text={stageText(engine, status)} />
+            </>
+          ) : (
+            // R: one plain centred line, without the split.
+            <p className="loading-stage loading-stage-plain" aria-hidden="true">
+              {stageText(engine, status)}
+            </p>
+          )}
           <p
             className="loading-stage-announce"
             role="status"

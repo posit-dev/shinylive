@@ -106,6 +106,12 @@
   white-space: nowrap;
 }
 
+/* R's line, and Python's in a narrow viewer (below). */
+.loading-status .loading-stage-plain {
+  display: block;
+  text-align: center;
+}
+
 /* In a narrow viewer, half the width is too little for the longer texts, which
    would wrap onto two lines. Fall back to one centred line there. */
 @container loading-status (max-width: 380px) {

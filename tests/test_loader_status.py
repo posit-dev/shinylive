@@ -291,10 +291,14 @@ def test_slow_load_announces_its_stages(
         optional = {"Starting app…", "Installing requirements…"}
         assert [s for s in stages if s not in optional] == required, stages
 
-    # The progress bar never moves backwards within one load.
     values = [entry["progress"] for entry in log if entry["progress"] is not None]
-    assert values, "the progress bar never showed"
-    assert values == sorted(values), values
+    if engine == "r":
+        # R shows no progress bar.
+        assert values == [], values
+    else:
+        # The progress bar never moves backwards within one load.
+        assert values, "the progress bar never showed"
+        assert values == sorted(values), values
 
 
 _EMBED_BLOCK_CLASS = {"py": "shinylive-python", "r": "shinylive-r"}
