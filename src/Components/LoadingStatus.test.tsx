@@ -98,16 +98,24 @@ describe("LoadingStatus", () => {
   });
 
   test("announces each step once, without the changing count", () => {
+    jest.useFakeTimers();
     const store = loadStatusStore("python");
-    act(() => root.render(<LoadingStatus engine="python" />));
-    act(() => store.set("ready"));
-    act(() => store.setAppStage("packages", 1));
     const announced = () =>
       container.querySelector('[role="status"]')?.textContent;
+    act(() => root.render(<LoadingStatus engine="python" />));
+    // Empty at mount, then filled, so screen readers read the first step too.
+    expect(announced()).toBe("");
+    act(() => jest.advanceTimersByTime(100));
+    expect(announced()).toBe("Downloading Python…");
+    act(() => store.set("ready"));
+    act(() => store.setAppStage("packages", 1));
     act(() => store.setPackageDownloads({ started: 4, finished: 1 }));
+    act(() => jest.advanceTimersByTime(100));
     expect(announced()).toBe("Loading packages…");
     act(() => store.setPackageDownloads({ started: 4, finished: 3 }));
+    act(() => jest.advanceTimersByTime(100));
     expect(announced()).toBe("Loading packages…");
+    jest.useRealTimers();
     // The visible line has the count, but screen readers skip it.
     const line = container.querySelector(".loading-stage");
     expect(line?.textContent).toBe("Loading packages (3 of 4)…");

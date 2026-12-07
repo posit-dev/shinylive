@@ -6,6 +6,7 @@ for how to watch one in a browser.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from typing import cast
 
@@ -29,16 +30,20 @@ const t0 = performance.now();
 const record = () => {
   const wrapper = document.querySelector(".loading-status");
   const stage = document.querySelector(".loading-stage");
+  const bar = document.querySelector(".loading-progress");
   window.__stageLog.push({
     t: performance.now() - t0,
     wrapper: !!wrapper,
     text: stage ? stage.textContent : null,
+    progress: bar ? Number(bar.getAttribute("aria-valuenow")) : null,
   });
 };
 new MutationObserver(record).observe(document, {
   subtree: true,
   childList: true,
   characterData: true,
+  attributes: true,
+  attributeFilter: ["aria-valuenow"],
 });
 record();
 """
@@ -247,28 +252,49 @@ def test_slow_load_announces_its_stages(
     label = ENGINE_LABEL[engine]
     log = page.evaluate("window.__stageLog")
 
-    # STATUS_DELAY_MS (LoadingStatus.tsx) withholds the stage text until 3s
-    # after the loader mounts. Asserted as an absence, not a duration: the
+    # The stage text shows from the moment the loader mounts. Checked on the
     # recording's own first "wrapper is up" entry -- not assumed to be the
     # log's first entry, in case the observer fired for some other reason
-    # first -- must show no stage text yet. `next()` raises on an empty log
-    # rather than letting this pass vacuously.
+    # first. `next()` raises on an empty log rather than letting this pass
+    # vacuously.
     mounted = next(entry for entry in log if entry["wrapper"])
-    assert mounted["text"] is None, (
-        "stage text was already showing when the loader mounted",
-        mounted,
-    )
+    assert mounted["text"] == f"Downloading {label}…", mounted
 
-    # The order stages appeared in, deduplicated -- the recording is a log of
-    # every DOM mutation, so the same stage text shows up on more than one
-    # entry in a row.
-    seen = [entry["text"] for entry in log if entry["text"] is not None]
+    # The order stages appeared in, with download counts such as " (3 of 7)"
+    # removed and repeats dropped -- the recording is a log of every DOM
+    # mutation, so the same stage text shows up on more than one entry in a
+    # row.
+    seen = [
+        re.sub(r" \(\d+ of \d+\)", "", entry["text"])
+        for entry in log
+        if entry["text"] is not None
+    ]
     stages = [text for i, text in enumerate(seen) if i == 0 or text != seen[i - 1]]
-    assert stages == [
-        f"Downloading {label}…",
-        f"Starting {label}…",
-        "Loading packages and starting app…",
-    ], stages
+    if engine == "r":
+        # R reports no app steps.
+        assert stages == [
+            "Downloading R…",
+            "Starting R…",
+            "Loading packages and starting app…",
+        ], stages
+    else:
+        # Python reports each step of _start_app. "Starting app…" shows only
+        # until the first report, and "Installing requirements…" only for an
+        # app with a requirements.txt, so neither is required.
+        required = [
+            "Downloading Python…",
+            "Starting Python…",
+            "Starting Shiny…",
+            "Loading packages…",
+            "Running app.py…",
+        ]
+        optional = {"Starting app…", "Installing requirements…"}
+        assert [s for s in stages if s not in optional] == required, stages
+
+    # The progress bar never moves backwards within one load.
+    values = [entry["progress"] for entry in log if entry["progress"] is not None]
+    assert values, "the progress bar never showed"
+    assert values == sorted(values), values
 
 
 _EMBED_BLOCK_CLASS = {"py": "shinylive-python", "r": "shinylive-r"}

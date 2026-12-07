@@ -195,6 +195,17 @@ export function LoadingStatus({
 }) {
   const status = useLoadStatus(engine);
 
+  // The step name without the count, so screen readers announce each step
+  // once; the progress bar carries the numbers. Screen readers announce a
+  // change to a live region that is already in the page, so the region
+  // renders empty and gets its text after mount, as Viewer does for its notice.
+  const label = stageText(engine, { ...status, packages: NO_COUNT });
+  const [announced, setAnnounced] = React.useState("");
+  React.useEffect(() => {
+    const timer = setTimeout(() => setAnnounced(label), 100);
+    return () => clearTimeout(timer);
+  }, [label]);
+
   return (
     <div className="loading-status">
       <div className="loading-content">
@@ -206,14 +217,12 @@ export function LoadingStatus({
             fraction={progressFraction(engine, status)}
           />
           <StageLine text={stageText(engine, status)} />
-          {/* The step name without the count, so screen readers announce
-              each step once; the progress bar carries the numbers. */}
           <p
             className="loading-stage-announce"
             role="status"
             aria-live="polite"
           >
-            {stageText(engine, { ...status, packages: NO_COUNT })}
+            {announced}
           </p>
         </div>
       </div>

@@ -1,4 +1,6 @@
 .loading-status {
+  /* Lets the stage text switch layout by the viewer's width (below). */
+  container: loading-status / inline-size;
   position: absolute;
   inset: 0;
   display: flex;
@@ -23,8 +25,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* Full width so the stage text's max-width resolves against the viewer rather
-     than against the much narrower animation. */
+  /* Full width so .loading-below's 5% insets are measured against the viewer
+     rather than against the much narrower animation. */
   width: 100%;
   box-sizing: border-box;
   padding: 1rem;
@@ -102,4 +104,13 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* In a narrow viewer, half the width is too little for the longer texts, which
+   would wrap onto two lines. Fall back to one centred line there. */
+@container loading-status (max-width: 380px) {
+  .loading-status .loading-stage {
+    display: block;
+    text-align: center;
+  }
 }

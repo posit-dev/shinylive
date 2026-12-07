@@ -186,9 +186,8 @@ Every test file's own name ends in `.py`, so a bare `-k "... and py"` selects
 both engines' parametrizations. `--loader-delay` only holds back the
 _slow-load_ test (`sabotage("off", ...)` is the only mode whose
 route handler installs the delay); it is a no-op on the failure-mode tests.
-The status text only appears 3s after the loader
-mounts (`STATUS_DELAY_MS` in `src/Components/LoadingStatus.tsx`), so turn the
-delay up to give yourself time to read the stages. `--tracing on` writes a
+The status text shows as soon as the loader mounts; turn the delay up to give
+yourself time to read the stages. `--tracing on` writes a
 trace even for a test that passes. The Make targets record traces only on CI
 (`--tracing retain-on-failure`, which keeps them for failures), and build.yml
 uploads `test-results/`.
