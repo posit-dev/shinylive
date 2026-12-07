@@ -184,8 +184,9 @@ traceback both in the terminal and in the Viewer error.
   optional per-version lock (`pyodide-<version>/pyodide-lock-shiny-<minor>.json`) and webR image
   files.
 - `src/hooks/useLoadStatus.ts` — `useSyncExternalStore` wrapper.
-- `src/Components/LoadingStatus.tsx` — spinner; stage text appears only after 3 s
-  (`STATUS_DELAY_MS`). At `ready` it says "Loading packages and starting app…", since app
+- `src/Components/LoadingStatus.tsx` — spinner with a plain "Loading…" placeholder; the stage
+  text replaces it only after 3 s (`STATUS_DELAY_MS`), so a warm load does not flash through
+  each stage. At `ready` it says "Loading packages and starting app…", since app
   imports and startup still remain.
 
 For Python, `initPyodide` sets `engine-download` before the wasm check and `loadPyodideProxy`
