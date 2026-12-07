@@ -184,10 +184,17 @@ traceback both in the terminal and in the Viewer error.
   optional per-version lock (`pyodide-<version>/pyodide-lock-shiny-<minor>.json`) and webR image
   files.
 - `src/hooks/useLoadStatus.ts` — `useSyncExternalStore` wrapper.
-- `src/Components/LoadingStatus.tsx` — spinner with a plain "Loading…" placeholder; the stage
-  text replaces it only after 3 s (`STATUS_DELAY_MS`), so a warm load does not flash through
-  each stage. At `ready` it says "Loading packages and starting app…", since app
-  imports and startup still remain.
+- `src/Components/LoadingStatus.tsx` — spinner with the stage text, shown at once (no delay). At
+  `ready` it says "Loading packages (3 of 7)…" while package downloads are in flight, else
+  "Loading packages and starting app…", since app imports and startup still remain.
+- `src/package-downloads.ts` — `countPackageDownloads` wraps the worker's global `fetch` and
+  counts `.whl`/`.zip` downloads (started, and finished once a clone of the body is read).
+  Pyodide's `loadPackage` only logs "Loading a, b, c" and "Loaded a, b, c" per batch, so fetch is
+  the only per-package signal; it also catches micropip wheels. The worker posts the totals as a
+  `packageDownloads` non-reply message, `WebWorkerPyodideProxy` passes them to
+  `setPackageDownloads`, and `Viewer` calls `resetPackageDownloads()` before each Python app
+  start. The total grows in steps, one per `loadPackagesFromImports` batch. Worker mode only;
+  R has no count.
 
 For Python, `initPyodide` sets `engine-download` before the wasm check and `loadPyodideProxy`
 (so it covers download and interpreter boot), `engine-start` before `load_python_pre`, then

@@ -1,6 +1,8 @@
 import type { ASGIHTTPRequestScope } from "./messageporthttp";
 import { makeRequest } from "./messageporthttp";
 import { openChannel } from "./messageportwebsocket-channel";
+import type { Fetch, PackageDownloadCounts } from "./package-downloads";
+import { countPackageDownloads } from "./package-downloads";
 import { errorToPostableErrorObject } from "./postable-error";
 import type { LoadPyodideConfig, PyUtils, ResultType } from "./pyodide-proxy";
 import {
@@ -94,6 +96,12 @@ self.stdout_callback = function (s: string) {
 self.stderr_callback = function (s: string) {
   self.postMessage({ type: "nonreply", subtype: "output", stderr: s });
 };
+
+// Report package download counts to the main thread for the loading screen.
+// Set before Pyodide loads, since it looks up the global fetch on each call.
+self.fetch = countPackageDownloads(self.fetch.bind(self) as Fetch, (counts) => {
+  self.postMessage({ type: "nonreply", subtype: "packageDownloads", counts });
+});
 
 // =============================================================================
 // A function for Python to invoke JS functions in the main thread by name.
@@ -298,7 +306,16 @@ export interface ReplyMessageTabCompletions {
 // in response to an InMessage. For example, if Python is running async code in
 // a background task and it prints an error message, then this message can be
 // sent to the main thread via a NonReplyMessage.
-export type NonReplyMessage = NonReplyMessageOutput | NonReplyMessageCallJS;
+export type NonReplyMessage =
+  | NonReplyMessageOutput
+  | NonReplyMessageCallJS
+  | NonReplyMessagePackageDownloads;
+
+export interface NonReplyMessagePackageDownloads {
+  type: "nonreply";
+  subtype: "packageDownloads";
+  counts: PackageDownloadCounts;
+}
 
 export interface NonReplyMessageOutput {
   type: "nonreply";

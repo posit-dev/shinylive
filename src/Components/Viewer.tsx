@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useLoadStatus } from "../hooks/useLoadStatus";
 import type { EngineName } from "../load-status";
-import { ENGINE_LABEL } from "../load-status";
+import { ENGINE_LABEL, loadStatusStore } from "../load-status";
 import type { PyodideProxy } from "../pyodide-proxy";
 import { rCharacterField } from "../r-status";
 import * as utils from "../utils";
@@ -439,6 +439,9 @@ export function Viewer({
         }
 
         const appName = appInfo.appName;
+
+        // Count only this start's package downloads on the loading screen.
+        loadStatusStore("python").resetPackageDownloads();
 
         // Save the code in /home/pyodide/{appName} so we can load it as a
         // module.

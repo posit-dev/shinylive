@@ -1,8 +1,9 @@
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { act } from "react-dom/test-utils";
+import type { LoadStatus } from "../load-status";
 import { loadStatusStore, resetLoadStatusStores } from "../load-status";
-import { LoadingStatus } from "./LoadingStatus";
+import { LoadingStatus, stageText } from "./LoadingStatus";
 
 // See HeaderBar.test.tsx: keeps React's scheduler off node's MessageChannel.
 jest.mock("scheduler", () => {
@@ -17,12 +18,30 @@ jest.mock("scheduler", () => {
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+const status = (
+  stage: LoadStatus["stage"],
+  done = 0,
+  total = 0,
+): LoadStatus => ({ stage, error: null, packages: { done, total } });
+
+describe("stageText", () => {
+  test.each([
+    [status("idle"), "Downloading Python…"],
+    [status("engine-download"), "Downloading Python…"],
+    [status("engine-start"), "Starting Python…"],
+    [status("ready"), "Loading packages and starting app…"],
+    [status("ready", 3, 7), "Loading packages (3 of 7)…"],
+    [status("ready", 7, 7), "Loading packages and starting app…"],
+  ])("%o -> %s", (s, expected) => {
+    expect(stageText("python", s)).toBe(expected);
+  });
+});
+
 describe("LoadingStatus", () => {
   let container: HTMLDivElement;
   let root: Root;
 
   beforeEach(() => {
-    jest.useFakeTimers();
     resetLoadStatusStores();
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -32,29 +51,24 @@ describe("LoadingStatus", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
-    jest.useRealTimers();
   });
 
-  const statusText = () =>
+  const shownText = () =>
     container.querySelector('[role="status"]')?.textContent ?? null;
 
-  test("shows a placeholder at once, then the stage after the delay", () => {
-    loadStatusStore("python").set("engine-download");
-    act(() => root.render(<LoadingStatus engine="python" />));
-    expect(statusText()).toBe("Loading…");
-
-    act(() => jest.advanceTimersByTime(2999));
-    expect(statusText()).toBe("Loading…");
-
-    act(() => jest.advanceTimersByTime(1));
-    expect(statusText()).toBe("Downloading Python…");
+  test("shows the stage at once, with no delay", () => {
+    loadStatusStore("r").set("engine-download");
+    act(() => root.render(<LoadingStatus engine="r" />));
+    expect(shownText()).toBe("Downloading R…");
   });
 
-  test("the placeholder hides stage changes during a fast load", () => {
-    act(() => root.render(<LoadingStatus engine="r" />));
-    act(() => loadStatusStore("r").set("engine-start"));
-    expect(statusText()).toBe("Loading…");
-    act(() => loadStatusStore("r").set("ready"));
-    expect(statusText()).toBe("Loading…");
+  test("follows stage and package changes as they happen", () => {
+    const store = loadStatusStore("python");
+    act(() => root.render(<LoadingStatus engine="python" />));
+    act(() => store.set("ready"));
+    act(() => store.setPackageDownloads({ started: 4, finished: 1 }));
+    expect(shownText()).toBe("Loading packages (1 of 4)…");
+    act(() => store.setPackageDownloads({ started: 4, finished: 4 }));
+    expect(shownText()).toBe("Loading packages and starting app…");
   });
 });

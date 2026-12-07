@@ -7,7 +7,7 @@ beforeEach(() => {
 describe("initial state", () => {
   test("starts idle with no error", () => {
     const store = loadStatusStore("python");
-    expect(store.get()).toEqual({ stage: "idle", error: null });
+    expect(store.get()).toMatchObject({ stage: "idle", error: null });
   });
 });
 
@@ -21,7 +21,7 @@ describe("set()", () => {
   test("set() records an error message", () => {
     const store = loadStatusStore("python");
     store.set("failed", "boom");
-    expect(store.get()).toEqual({ stage: "failed", error: "boom" });
+    expect(store.get()).toMatchObject({ stage: "failed", error: "boom" });
   });
 
   test("set() without an error clears any previous error", () => {
@@ -38,7 +38,7 @@ describe("set()", () => {
     // while null at least keeps the element empty and predictable.
     const store = loadStatusStore("python");
     store.set("failed");
-    expect(store.get()).toEqual({ stage: "failed", error: null });
+    expect(store.get()).toMatchObject({ stage: "failed", error: null });
   });
 });
 
@@ -121,14 +121,14 @@ describe("failed is terminal", () => {
     const store = loadStatusStore("python");
     store.set("failed", "root cause");
     store.set("failed", "secondary failure");
-    expect(store.get()).toEqual({ stage: "failed", error: "root cause" });
+    expect(store.get()).toMatchObject({ stage: "failed", error: "root cause" });
   });
 
   test("even a set() to a non-failed stage is ignored", () => {
     const store = loadStatusStore("python");
     store.set("failed", "root cause");
     store.set("ready");
-    expect(store.get()).toEqual({ stage: "failed", error: "root cause" });
+    expect(store.get()).toMatchObject({ stage: "failed", error: "root cause" });
   });
 
   test("a non-failed set() followed by a second failed() both leave the first error in place", () => {
@@ -139,9 +139,9 @@ describe("failed is terminal", () => {
     const store = loadStatusStore("python");
     store.set("failed", "first");
     store.set("ready");
-    expect(store.get()).toEqual({ stage: "failed", error: "first" });
+    expect(store.get()).toMatchObject({ stage: "failed", error: "first" });
     store.set("failed", "second");
-    expect(store.get()).toEqual({ stage: "failed", error: "first" });
+    expect(store.get()).toMatchObject({ stage: "failed", error: "first" });
   });
 });
 
@@ -153,7 +153,7 @@ describe("realistic sequences", () => {
     store.set("engine-download");
     store.set("failed", "Failed to fetch pyodide.asm.wasm");
     expect(seen).toEqual(["engine-download", "failed"]);
-    expect(store.get()).toEqual({
+    expect(store.get()).toMatchObject({
       stage: "failed",
       error: "Failed to fetch pyodide.asm.wasm",
     });
@@ -171,7 +171,7 @@ describe("realistic sequences", () => {
     store.set("engine-start");
     store.set("ready");
     store.set("failed", "ModuleNotFoundError");
-    expect(store.get()).toEqual({
+    expect(store.get()).toMatchObject({
       stage: "failed",
       error: "ModuleNotFoundError",
     });
@@ -206,7 +206,7 @@ describe("reset()", () => {
     const onChange = jest.fn();
     store.subscribe(onChange);
     store.reset();
-    expect(store.get()).toEqual({ stage: "idle", error: null });
+    expect(store.get()).toMatchObject({ stage: "idle", error: null });
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
@@ -216,5 +216,49 @@ describe("reset()", () => {
     store.reset();
     store.set("engine-download");
     expect(store.get().stage).toBe("engine-download");
+  });
+});
+
+describe("package downloads", () => {
+  test("starts with no packages", () => {
+    expect(loadStatusStore("python").get().packages).toEqual({
+      done: 0,
+      total: 0,
+    });
+  });
+
+  test("setPackageDownloads() reports done of total", () => {
+    const store = loadStatusStore("python");
+    store.setPackageDownloads({ started: 7, finished: 3 });
+    expect(store.get().packages).toEqual({ done: 3, total: 7 });
+  });
+
+  test("resetPackageDownloads() counts only later downloads", () => {
+    const store = loadStatusStore("python");
+    store.setPackageDownloads({ started: 5, finished: 5 });
+    store.resetPackageDownloads();
+    expect(store.get().packages).toEqual({ done: 0, total: 0 });
+    store.setPackageDownloads({ started: 8, finished: 6 });
+    expect(store.get().packages).toEqual({ done: 1, total: 3 });
+  });
+
+  test("reset() starts the totals over for a new worker", () => {
+    const store = loadStatusStore("python");
+    store.setPackageDownloads({ started: 5, finished: 5 });
+    store.resetPackageDownloads();
+    store.reset();
+    store.setPackageDownloads({ started: 2, finished: 1 });
+    expect(store.get().packages).toEqual({ done: 1, total: 2 });
+  });
+
+  test("keeps the stage, and notifies only on a change", () => {
+    const store = loadStatusStore("python");
+    store.set("ready");
+    let calls = 0;
+    store.subscribe(() => calls++);
+    store.setPackageDownloads({ started: 1, finished: 0 });
+    store.setPackageDownloads({ started: 1, finished: 0 });
+    expect(calls).toBe(1);
+    expect(store.get().stage).toBe("ready");
   });
 });

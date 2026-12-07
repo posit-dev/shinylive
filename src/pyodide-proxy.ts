@@ -1,3 +1,4 @@
+import { loadStatusStore } from "./load-status";
 import type { ASGIHTTPRequestScope } from "./messageporthttp.js";
 import { makeRequest } from "./messageporthttp.js";
 import { openChannel } from "./messageportwebsocket-channel";
@@ -400,6 +401,8 @@ class WebWorkerPyodideProxy implements PyodideProxy {
       if (msg.subtype === "output") {
         if (msg.stdout) this.stdoutCallback(msg.stdout);
         if (msg.stderr) this.stderrCallback(msg.stderr);
+      } else if (msg.subtype === "packageDownloads") {
+        loadStatusStore("python").setPackageDownloads(msg.counts);
       } else if (msg.subtype === "callJS") {
         let fn = self as any;
         for (const el of msg.fnName) {

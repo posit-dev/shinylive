@@ -6,6 +6,8 @@
 // One store per engine rather than one global store, because a page can mix
 // Python and R blocks and run both engines at once.
 
+import type { PackageDownloadCounts } from "./package-downloads";
+
 // Declared here rather than imported from ./Components/App, to avoid a circular
 // import.
 export type EngineName = "python" | "r";
@@ -17,14 +19,23 @@ export type LoadStage =
   | "ready"
   | "failed";
 
+// Package downloads since the last resetPackageDownloads(): `done` of `total`
+// have finished.
+export type PackageProgress = { done: number; total: number };
+
 export type LoadStatus = {
   stage: LoadStage;
   error: string | null;
+  packages: PackageProgress;
 };
 
 export type LoadStatusStore = {
   get: () => LoadStatus;
   set: (stage: LoadStage, error?: string) => void;
+  // Takes the running totals from countPackageDownloads().
+  setPackageDownloads: (counts: PackageDownloadCounts) => void;
+  // Starts the package count over, e.g. before an app (re)start.
+  resetPackageDownloads: () => void;
   subscribe: (onChange: () => void) => () => void;
   reset: () => void;
 };
@@ -35,11 +46,31 @@ export const ENGINE_LABEL: Record<EngineName, string> = {
   r: "R",
 };
 
-const IDLE: LoadStatus = { stage: "idle", error: null };
+const NO_PACKAGES: PackageProgress = { done: 0, total: 0 };
+const IDLE: LoadStatus = { stage: "idle", error: null, packages: NO_PACKAGES };
+const NO_COUNTS: PackageDownloadCounts = { started: 0, finished: 0 };
 
 function createLoadStatusStore(): LoadStatusStore {
   let status: LoadStatus = IDLE;
   const listeners = new Set<() => void>();
+  // countPackageDownloads() totals never go down, so the count shown is
+  // measured from the totals at the last resetPackageDownloads().
+  let counts = NO_COUNTS;
+  let baseline = NO_COUNTS;
+
+  const update = (next: LoadStatus) => {
+    status = next;
+    listeners.forEach((listener) => listener());
+  };
+
+  const updatePackages = () => {
+    const done = counts.finished - baseline.finished;
+    const total = counts.started - baseline.started;
+    if (status.packages.done === done && status.packages.total === total) {
+      return;
+    }
+    update({ ...status, packages: { done, total } });
+  };
 
   return {
     // Stable reference: useSyncExternalStore loops forever if this returns a
@@ -51,8 +82,17 @@ function createLoadStatusStore(): LoadStatusStore {
       if (status.stage === "failed") return;
       const nextError = error ?? null;
       if (status.stage === stage && status.error === nextError) return;
-      status = { stage, error: nextError };
-      listeners.forEach((listener) => listener());
+      update({ ...status, stage, error: nextError });
+    },
+
+    setPackageDownloads: (next: PackageDownloadCounts) => {
+      counts = next;
+      updatePackages();
+    },
+
+    resetPackageDownloads: () => {
+      baseline = counts;
+      updatePackages();
     },
 
     subscribe: (onChange: () => void) => {
@@ -63,9 +103,11 @@ function createLoadStatusStore(): LoadStatusStore {
     },
 
     // The only way out of "failed": a restart starts the stages over.
+    // A restarted engine has a new worker, whose totals start from zero.
     reset: () => {
-      status = IDLE;
-      listeners.forEach((listener) => listener());
+      counts = NO_COUNTS;
+      baseline = NO_COUNTS;
+      update(IDLE);
     },
   };
 }
