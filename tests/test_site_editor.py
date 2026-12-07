@@ -37,6 +37,21 @@ def test_selecting_an_example_updates_the_url(page: Page) -> None:
     expect(page).to_have_url(f"{examples_url()}#app-with-plot")
 
 
+def test_example_descriptions_are_tooltips(page: Page) -> None:
+    page.goto(examples_url(), wait_until="domcontentloaded")
+    links = page.locator(".shinylive-example-selector .example a")
+    expect(links.first).to_be_visible()
+
+    # The description is on hover only, not as a line under each title.
+    expect(page.locator(".shinylive-example-selector .about")).to_have_count(0)
+    expect(links.filter(has_text="CPU info")).to_have_attribute(
+        "title", "CPU load monitor"
+    )
+    # make examples-check-index requires a description for every example.
+    titles = links.evaluate_all("els => els.map(e => e.getAttribute('title'))")
+    assert all(titles), titles
+
+
 def test_running_a_new_script_in_the_terminal(page: Page) -> None:
     page.goto(examples_url(), wait_until="domcontentloaded")
     wait_for_prompt(page, "py")

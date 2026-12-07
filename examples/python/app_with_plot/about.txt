@@ -1,1 +1,2 @@
 App with plot
+A histogram whose bin count follows a slider

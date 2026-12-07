@@ -1,1 +1,2 @@
 File upload
+Upload files and show them as text or a hex dump

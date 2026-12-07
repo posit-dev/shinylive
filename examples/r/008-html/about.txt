@@ -1,1 +1,2 @@
 Custom HTML UI
+A UI written as an HTML file instead of R code

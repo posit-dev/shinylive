@@ -1,1 +1,2 @@
 Basic plot interaction
+Show click, double-click, hover and brush data from a plot

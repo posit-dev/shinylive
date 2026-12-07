@@ -1,1 +1,2 @@
 Hello Shiny!
+A histogram of Old Faithful wait times with a bins slider

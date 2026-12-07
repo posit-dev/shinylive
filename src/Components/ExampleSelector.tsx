@@ -106,6 +106,9 @@ export function ExampleSelector({
         <div className={"example" + (isSelected ? " selected" : "")}>
           <a
             href={buildUrlForExample(item.title)}
+            // The description is a hover tooltip rather than a line under the
+            // title: the sidebar is narrow, so it wrapped onto several lines.
+            title={item.about ?? undefined}
             onClick={(e) => {
               // Holding down the command key and clicking will open example in
               // a new browser. If this happens we don't want to update the
@@ -124,7 +127,6 @@ export function ExampleSelector({
             }}
           >
             <h4 className="title">{item.title}</h4>
-            <p className="about">{item.about}</p>
           </a>
         </div>
         <div className="divider" />

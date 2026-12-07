@@ -1,1 +1,2 @@
 Selecting data
+Hover or brush a plot to list the points in tables

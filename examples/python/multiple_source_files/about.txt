@@ -1,1 +1,2 @@
 Multiple source files
+Import a helper function from a second Python file

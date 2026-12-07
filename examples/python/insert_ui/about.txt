@@ -1,1 +1,2 @@
 Dynamically inserting UI
+Add and remove UI with @render.ui and insert_ui()

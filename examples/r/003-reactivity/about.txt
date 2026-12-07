@@ -1,1 +1,2 @@
 Reactivity
+Share work between outputs with a reactive expression

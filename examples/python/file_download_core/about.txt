@@ -1,1 +1,2 @@
 File download
+Download a file on disk, or a plot made on demand
