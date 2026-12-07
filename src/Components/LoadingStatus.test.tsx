@@ -47,8 +47,20 @@ describe("stageText", () => {
     [status("ready", "packages", 3, 7), "Loading packages (3 of 7)…"],
     [status("ready", "packages", 7, 7), "Loading packages…"],
     [status("ready", "app-run"), "Running app.py…"],
+    [status("failed"), "Loading…"],
   ])("%o -> %s", (s, expected) => {
     expect(stageText("python", s)).toBe(expected);
+  });
+
+  // R reports no app steps, so "ready" is a single step.
+  test.each([
+    [status("idle"), "Downloading R…"],
+    [status("engine-download"), "Downloading R…"],
+    [status("engine-start"), "Starting R…"],
+    [status("ready"), "Starting app…"],
+    [status("failed"), "Loading…"],
+  ])("R: %o -> %s", (s, expected) => {
+    expect(stageText("r", s)).toBe(expected);
   });
 });
 
@@ -161,10 +173,18 @@ describe("progressFraction", () => {
 
   test("R moves through its three steps", () => {
     const r = (s: LoadStatus) => progressFraction("r", s);
+    expect(r(status("idle"))).toBe(0);
     expect(r(status("engine-download"))).toBe(0);
     expect(r(status("engine-start"))).toBeGreaterThan(0);
     expect(r(status("engine-start"))).toBeLessThan(1);
     expect(r(status("ready"))).toBe(1);
+  });
+});
+
+describe("progressFraction when loading failed", () => {
+  // Viewer shows the error screen instead, so 0 only has to be harmless.
+  test.each(["python", "r"] as const)("%s -> 0", (engine) => {
+    expect(progressFraction(engine, status("failed"))).toBe(0);
   });
 });
 
