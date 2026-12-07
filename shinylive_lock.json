@@ -40,8 +40,8 @@
   },
   "shinywidgets": {
     "name": "shinywidgets",
-    "version": "0.8.2.post1.dev205",
-    "filename": "shinywidgets-0.8.2.post1.dev205-py3-none-any.whl",
+    "version": "0.8.2.post1.dev214",
+    "filename": "shinywidgets-0.8.2.post1.dev214-py3-none-any.whl",
     "sha256": null,
     "url": null,
     "depends": [

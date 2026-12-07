@@ -12,8 +12,9 @@
           "cpuinfo",
           "regularization",
           "plotly",
-          "altair",
-          "ipyleaflet",
+          "single_cell_atlas",
+          "les_miserables_network",
+          "terrain_explorer",
           "chat_echo"
         ]
       },

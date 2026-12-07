@@ -136,46 +136,62 @@ def test_plotly(page: Page) -> None:
         playwright_expect(plot.locator("g.bars")).to_be_visible()
 
 
-def test_altair(page: Page) -> None:
-    app = open_example(page, "py", "altair")
-    variable = controller.InputSelectize(app, "var")
-    chart = app.locator("#hist.shiny-ipywidget-output")
-    chart_surface = chart.locator("canvas, svg").first
+def test_single_cell_atlas(page: Page) -> None:
+    app = open_example(page, "py", "Single-cell atlas")
+    n_selected = controller.OutputText(app, "n_selected")
 
-    variable.expect_choices(["bill_length_mm", "body_mass_g"])
-    variable.expect_selected(["bill_length_mm"])
-    playwright_expect(chart_surface).to_be_visible()
+    # shinywidgets outputs are ipywidgets, not Shiny outputs, so they have no
+    # controller -- assert on what the widget renders instead.
+    for output_id in ("umap", "genes"):
+        playwright_expect(app.locator(f"#{output_id} canvas").first).to_be_visible()
+    n_selected.expect_value("All 300,000 cells")
 
-    # The widget replaces its canvas during a redraw, but its output container
-    # stays attached to the DOM.
-    before = chart.screenshot()
-    variable.set("body_mass_g")
-    variable.expect_selected(["body_mass_g"])
+    # The button sets the scatter's selection from Python; the text reads it
+    # back through the widget's selected() accessor.
+    controller.InputActionButton(app, "top").click()
+    n_selected.expect_value(re.compile(r"^[\d,]+ cells selected \(1\.0%\)$"))
+
+    controller.InputActionButton(app, "clear").click()
+    n_selected.expect_value("All 300,000 cells")
+
+
+def test_les_miserables_network(page: Page) -> None:
+    app = open_example(page, "py", "Les Misérables network")
+    path = controller.InputSelectize(app, "path")
+    info = app.locator("#info")
+
+    playwright_expect(app.locator("#network canvas").first).to_be_visible()
+    playwright_expect(info).to_have_text("Click a character or tie.")
+
+    # networkx finds the path on the server; the sidebar shows it.
+    path.set(["Valjean", "Javert"])
+    playwright_expect(info).to_contain_text(re.compile(r"Path: Valjean → .*Javert"))
+
+
+def test_terrain_explorer(page: Page) -> None:
+    app = open_example(page, "py", "Terrain explorer")
+    camera = controller.OutputCode(app, "camera_out")
+    picked = controller.OutputCode(app, "picked")
+    home = "16.0\n-18.0\n14.0"
+    nothing_picked = "None (click the terrain)"
+
+    playwright_expect(app.locator("#terrain canvas").first).to_be_visible()
+    camera.expect_value(home)
+    picked.expect_value(nothing_picked)
+
+    # The buttons move the k3d camera from Python; the camera() accessor reads
+    # the new position back from the browser. Flying to a point also picks it.
+    controller.InputActionButton(app, "peak").click()
+    picked.expect_value(re.compile(r"^elevation: \d+ m\nrow, col: \d+, \d+$"))
     wait_until(
         page,
-        lambda: chart.screenshot() != before,
-        "expected the Altair chart to update",
+        lambda: camera.loc.inner_text() != home,
+        "expected the camera to fly to the highest point",
     )
 
-
-def test_ipyleaflet(page: Page) -> None:
-    app = open_example(page, "py", "Map")
-    center = controller.InputSelect(app, "center")
-    map_widget = app.locator("#map .leaflet-container")
-    map_pane = map_widget.locator(".leaflet-map-pane")
-
-    center.expect_choices(["London", "Paris", "New York"])
-    center.expect_selected("London")
-    playwright_expect(map_widget).to_be_visible()
-
-    before = map_pane.get_attribute("style")
-    center.set("Paris")
-    center.expect_selected("Paris")
-    wait_until(
-        page,
-        lambda: map_pane.get_attribute("style") != before,
-        "expected the map viewport to move",
-    )
+    controller.InputActionButton(app, "home").click()
+    camera.expect_value(home)
+    picked.expect_value(nothing_picked)
 
 
 def test_multiple_source_files(page: Page) -> None:
