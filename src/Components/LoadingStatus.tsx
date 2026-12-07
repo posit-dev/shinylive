@@ -1,13 +1,18 @@
 import * as React from "react";
 import { useLoadStatus } from "../hooks/useLoadStatus";
-import type { EngineName, LoadStatus } from "../load-status";
+import type {
+  AppStage,
+  EngineName,
+  LoadStatus,
+  PackageProgress,
+} from "../load-status";
 import { ENGINE_LABEL } from "../load-status";
 import { LoadingAnimation } from "./LoadingAnimation";
 import "./LoadingStatus.css";
 
 export function stageText(
   engine: EngineName,
-  { stage, packages }: LoadStatus,
+  { stage, packages, appStage }: LoadStatus,
 ): string {
   const language = ENGINE_LABEL[engine];
 
@@ -18,16 +23,35 @@ export function stageText(
     return `Starting ${language}…`;
   }
   if (stage === "ready") {
-    // Once the engine is ready, the remaining wait belongs to the app:
-    // packages pulled in by its imports, then startup.
-    if (packages.done < packages.total) {
-      return `Loading packages (${packages.done} of ${packages.total})…`;
-    }
-    return "Loading packages and starting app…";
+    // Once the engine is ready, the remaining wait is the app's own start,
+    // reported step by step from _start_app.
+    return appStageText(appStage, packages);
   }
   // "failed": Viewer shows an error instead of this component, so this is
   // only a fallback.
   return "Loading…";
+}
+
+function appStageText(
+  appStage: AppStage | null,
+  { done, total }: PackageProgress,
+): string {
+  const count = done < total ? ` (${done} of ${total})` : "";
+  switch (appStage) {
+    case "shiny-import":
+      return "Starting Shiny…";
+    case "requirements":
+      // micropip downloads wheels too, so the count applies here.
+      return `Installing requirements${count}…`;
+    case "packages":
+      return `Loading packages${count}…`;
+    case "app-run":
+      return "Running app.py…";
+    default:
+      // Before _start_app's first report, or a Pyodide on the main thread,
+      // which reports no steps.
+      return "Starting app…";
+  }
 }
 
 // Shows every stage as soon as it starts, so the user always sees what the

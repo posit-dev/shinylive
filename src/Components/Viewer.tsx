@@ -440,8 +440,8 @@ export function Viewer({
 
         const appName = appInfo.appName;
 
-        // Count only this start's package downloads on the loading screen.
-        loadStatusStore("python").resetPackageDownloads();
+        // Show only this start's steps and downloads on the loading screen.
+        loadStatusStore("python").resetAppProgress();
 
         // Save the code in /home/pyodide/{appName} so we can load it as a
         // module.

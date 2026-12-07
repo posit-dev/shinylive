@@ -1,3 +1,4 @@
+import type { AppStage } from "./load-status";
 import type { ASGIHTTPRequestScope } from "./messageporthttp";
 import { makeRequest } from "./messageporthttp";
 import { openChannel } from "./messageportwebsocket-channel";
@@ -24,6 +25,7 @@ interface PyodideWebWorkerInside
   postMessage(msg: NonReplyMessage): void;
   stdout_callback: (s: string) => void;
   stderr_callback: (s: string) => void;
+  shinyliveAppStage: (stage: AppStage) => void;
 }
 declare let self: PyodideWebWorkerInside;
 
@@ -102,6 +104,11 @@ self.stderr_callback = function (s: string) {
 self.fetch = countPackageDownloads(self.fetch.bind(self) as Fetch, (counts) => {
   self.postMessage({ type: "nonreply", subtype: "packageDownloads", counts });
 });
+
+// Called from _start_app (via `import js`) as each app start step begins.
+self.shinyliveAppStage = (stage: AppStage) => {
+  self.postMessage({ type: "nonreply", subtype: "appStage", stage });
+};
 
 // =============================================================================
 // A function for Python to invoke JS functions in the main thread by name.
@@ -309,7 +316,14 @@ export interface ReplyMessageTabCompletions {
 export type NonReplyMessage =
   | NonReplyMessageOutput
   | NonReplyMessageCallJS
-  | NonReplyMessagePackageDownloads;
+  | NonReplyMessagePackageDownloads
+  | NonReplyMessageAppStage;
+
+export interface NonReplyMessageAppStage {
+  type: "nonreply";
+  subtype: "appStage";
+  stage: AppStage;
+}
 
 export interface NonReplyMessagePackageDownloads {
   type: "nonreply";

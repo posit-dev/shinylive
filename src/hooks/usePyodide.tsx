@@ -291,6 +291,13 @@ def _save_files(files: list[dict[str, str]], destdir: str, rm_destdir: bool = Tr
             with open(destdir + "/" + file["name"], "w") as f:
                 f.write(file["content"])
 
+def _report_app_stage(stage: str) -> None:
+    # Defined by the web worker for the loading screen; absent when Pyodide runs
+    # on the main thread.
+    import js
+    if hasattr(js, "shinyliveAppStage"):
+        js.shinyliveAppStage(stage)
+
 async def _install_requirements_from_dir(dir: str) -> None:
     import os
     import re
@@ -301,6 +308,7 @@ async def _install_requirements_from_dir(dir: str) -> None:
     files = os.listdir(dir)
     if "requirements.txt" not in files:
         return
+    _report_app_stage("requirements")
     with open(os.path.join(dir, "requirements.txt"), "r") as f:
         reqs = f.readlines()
 
@@ -446,6 +454,8 @@ class ShinyExpressAppModule:
         self.app = shiny.express.wrap_express_app(app_path)
 
 async def _start_app(app_name, scope = _shiny_app_registry, dev_mode = False):
+    # On a fresh engine, importing shiny takes about a second.
+    _report_app_stage("shiny-import")
     import os
     import sys
     import importlib
@@ -472,6 +482,7 @@ async def _start_app(app_name, scope = _shiny_app_registry, dev_mode = False):
 
     await _install_requirements_from_dir(app_dir)
 
+    _report_app_stage("packages")
     await _load_packages_from_dir(app_dir)
 
     # This prevents random occurrences of ModuleNotFoundError.
@@ -484,6 +495,8 @@ async def _start_app(app_name, scope = _shiny_app_registry, dev_mode = False):
         # Enable shiny dev mode for error console
         os.environ["SHINY_DEV_MODE"] = "1"
 
+    # Runs app.py, including its own imports.
+    _report_app_stage("app-run")
     if shiny.express.is_express_app("app.py", app_dir):
         app_obj = ShinyExpressAppModule(Path(app_dir) / "app.py")
     else:

@@ -233,10 +233,10 @@ describe("package downloads", () => {
     expect(store.get().packages).toEqual({ done: 3, total: 7 });
   });
 
-  test("resetPackageDownloads() counts only later downloads", () => {
+  test("resetAppProgress() counts only later downloads", () => {
     const store = loadStatusStore("python");
     store.setPackageDownloads({ started: 5, finished: 5 });
-    store.resetPackageDownloads();
+    store.resetAppProgress();
     expect(store.get().packages).toEqual({ done: 0, total: 0 });
     store.setPackageDownloads({ started: 8, finished: 6 });
     expect(store.get().packages).toEqual({ done: 1, total: 3 });
@@ -245,7 +245,7 @@ describe("package downloads", () => {
   test("reset() starts the totals over for a new worker", () => {
     const store = loadStatusStore("python");
     store.setPackageDownloads({ started: 5, finished: 5 });
-    store.resetPackageDownloads();
+    store.resetAppProgress();
     store.reset();
     store.setPackageDownloads({ started: 2, finished: 1 });
     expect(store.get().packages).toEqual({ done: 1, total: 2 });
@@ -260,5 +260,32 @@ describe("package downloads", () => {
     store.setPackageDownloads({ started: 1, finished: 0 });
     expect(calls).toBe(1);
     expect(store.get().stage).toBe("ready");
+  });
+});
+
+describe("app stage", () => {
+  test("starts with no app stage", () => {
+    expect(loadStatusStore("python").get().appStage).toBeNull();
+  });
+
+  test("setAppStage() records the step and keeps the stage", () => {
+    const store = loadStatusStore("python");
+    store.set("ready");
+    store.setAppStage("app-run");
+    expect(store.get()).toMatchObject({ stage: "ready", appStage: "app-run" });
+  });
+
+  test("resetAppProgress() clears the step for the next app start", () => {
+    const store = loadStatusStore("python");
+    store.setAppStage("app-run");
+    store.resetAppProgress();
+    expect(store.get().appStage).toBeNull();
+  });
+
+  test("reset() clears the step", () => {
+    const store = loadStatusStore("python");
+    store.setAppStage("packages");
+    store.reset();
+    expect(store.get().appStage).toBeNull();
   });
 });

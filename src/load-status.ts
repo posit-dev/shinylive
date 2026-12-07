@@ -19,14 +19,19 @@ export type LoadStage =
   | "ready"
   | "failed";
 
-// Package downloads since the last resetPackageDownloads(): `done` of `total`
+// Package downloads since the last resetAppProgress(): `done` of `total`
 // have finished.
 export type PackageProgress = { done: number; total: number };
+
+// Steps of a Python app start, reported from _start_app once the engine is
+// ready. null until the first report.
+export type AppStage = "shiny-import" | "requirements" | "packages" | "app-run";
 
 export type LoadStatus = {
   stage: LoadStage;
   error: string | null;
   packages: PackageProgress;
+  appStage: AppStage | null;
 };
 
 export type LoadStatusStore = {
@@ -34,8 +39,10 @@ export type LoadStatusStore = {
   set: (stage: LoadStage, error?: string) => void;
   // Takes the running totals from countPackageDownloads().
   setPackageDownloads: (counts: PackageDownloadCounts) => void;
-  // Starts the package count over, e.g. before an app (re)start.
-  resetPackageDownloads: () => void;
+  setAppStage: (appStage: AppStage) => void;
+  // Clears the app stage and starts the package count over. Called before
+  // each app (re)start.
+  resetAppProgress: () => void;
   subscribe: (onChange: () => void) => () => void;
   reset: () => void;
 };
@@ -47,14 +54,19 @@ export const ENGINE_LABEL: Record<EngineName, string> = {
 };
 
 const NO_PACKAGES: PackageProgress = { done: 0, total: 0 };
-const IDLE: LoadStatus = { stage: "idle", error: null, packages: NO_PACKAGES };
+const IDLE: LoadStatus = {
+  stage: "idle",
+  error: null,
+  packages: NO_PACKAGES,
+  appStage: null,
+};
 const NO_COUNTS: PackageDownloadCounts = { started: 0, finished: 0 };
 
 function createLoadStatusStore(): LoadStatusStore {
   let status: LoadStatus = IDLE;
   const listeners = new Set<() => void>();
   // countPackageDownloads() totals never go down, so the count shown is
-  // measured from the totals at the last resetPackageDownloads().
+  // measured from the totals at the last resetAppProgress().
   let counts = NO_COUNTS;
   let baseline = NO_COUNTS;
 
@@ -90,8 +102,14 @@ function createLoadStatusStore(): LoadStatusStore {
       updatePackages();
     },
 
-    resetPackageDownloads: () => {
+    setAppStage: (appStage: AppStage) => {
+      if (status.appStage === appStage) return;
+      update({ ...status, appStage });
+    },
+
+    resetAppProgress: () => {
       baseline = counts;
+      if (status.appStage !== null) update({ ...status, appStage: null });
       updatePackages();
     },
 

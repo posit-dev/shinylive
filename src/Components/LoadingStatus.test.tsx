@@ -1,7 +1,7 @@
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { act } from "react-dom/test-utils";
-import type { LoadStatus } from "../load-status";
+import type { AppStage, LoadStatus } from "../load-status";
 import { loadStatusStore, resetLoadStatusStores } from "../load-status";
 import { LoadingStatus, stageText } from "./LoadingStatus";
 
@@ -20,18 +20,27 @@ jest.mock("scheduler", () => {
 
 const status = (
   stage: LoadStatus["stage"],
+  appStage: AppStage | null = null,
   done = 0,
   total = 0,
-): LoadStatus => ({ stage, error: null, packages: { done, total } });
+): LoadStatus => ({ stage, error: null, packages: { done, total }, appStage });
 
 describe("stageText", () => {
   test.each([
     [status("idle"), "Downloading Python…"],
     [status("engine-download"), "Downloading Python…"],
     [status("engine-start"), "Starting Python…"],
-    [status("ready"), "Loading packages and starting app…"],
-    [status("ready", 3, 7), "Loading packages (3 of 7)…"],
-    [status("ready", 7, 7), "Loading packages and starting app…"],
+    [status("ready"), "Starting app…"],
+    [status("ready", "shiny-import"), "Starting Shiny…"],
+    [status("ready", "requirements"), "Installing requirements…"],
+    [
+      status("ready", "requirements", 1, 3),
+      "Installing requirements (1 of 3)…",
+    ],
+    [status("ready", "packages"), "Loading packages…"],
+    [status("ready", "packages", 3, 7), "Loading packages (3 of 7)…"],
+    [status("ready", "packages", 7, 7), "Loading packages…"],
+    [status("ready", "app-run"), "Running app.py…"],
   ])("%o -> %s", (s, expected) => {
     expect(stageText("python", s)).toBe(expected);
   });
@@ -66,9 +75,13 @@ describe("LoadingStatus", () => {
     const store = loadStatusStore("python");
     act(() => root.render(<LoadingStatus engine="python" />));
     act(() => store.set("ready"));
+    act(() => store.setAppStage("shiny-import"));
+    expect(shownText()).toBe("Starting Shiny…");
+    act(() => store.setAppStage("packages"));
     act(() => store.setPackageDownloads({ started: 4, finished: 1 }));
     expect(shownText()).toBe("Loading packages (1 of 4)…");
     act(() => store.setPackageDownloads({ started: 4, finished: 4 }));
-    expect(shownText()).toBe("Loading packages and starting app…");
+    act(() => store.setAppStage("app-run"));
+    expect(shownText()).toBe("Running app.py…");
   });
 });
