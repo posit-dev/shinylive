@@ -141,7 +141,8 @@ describe("progressFraction", () => {
     for (let i = 1; i < values.length; i++) {
       expect(values[i]).toBeGreaterThanOrEqual(values[i - 1]);
     }
-    expect(values.at(-1)).toBeLessThan(1);
+    // Running app.py is the last step, so reaching it fills the bar.
+    expect(values.at(-1)).toBe(1);
   });
 
   test("download counts fill the packages part smoothly", () => {
@@ -153,8 +154,8 @@ describe("progressFraction", () => {
   });
 
   test("a count does not move the bar past a step without downloads", () => {
-    expect(py(status("ready", "app-run", 26, 26))).toBeCloseTo(
-      py(status("ready", "app-run")),
+    expect(py(status("ready", "shiny-import", 26, 26))).toBeCloseTo(
+      py(status("ready", "shiny-import")),
     );
   });
 
@@ -162,7 +163,8 @@ describe("progressFraction", () => {
     const r = (s: LoadStatus) => progressFraction("r", s);
     expect(r(status("engine-download"))).toBe(0);
     expect(r(status("engine-start"))).toBeGreaterThan(0);
-    expect(r(status("ready"))).toBeGreaterThan(r(status("engine-start")));
+    expect(r(status("engine-start"))).toBeLessThan(1);
+    expect(r(status("ready"))).toBe(1);
   });
 });
 

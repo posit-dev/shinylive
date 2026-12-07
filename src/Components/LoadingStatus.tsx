@@ -79,7 +79,9 @@ export function StageLine({ text }: { text: string }) {
 
 // The steps in order, each with a share of the progress bar. Python's shares
 // are the step times measured on a cached load in Chromium (about 1.2 s, 0.6 s,
-// 0.9 s, up to 0.8 s, up to 0.5 s, up to 1.8 s). R's are not measured yet.
+// 0.9 s, up to 0.8 s, up to 0.5 s). R's are not measured yet. The last step
+// (running the app) has no share: reaching it fills the bar, and the loading
+// screen goes away once it finishes.
 type Step = { weight: number; matches: (status: LoadStatus) => boolean };
 
 const isEngineDownload = ({ stage }: LoadStatus) =>
@@ -108,14 +110,14 @@ const STEPS: Record<EngineName, Step[]> = {
       matches: (s) => s.stage === "ready" && s.appStage === "packages",
     },
     {
-      weight: 1.4,
+      weight: 0,
       matches: (s) => s.stage === "ready" && s.appStage === "app-run",
     },
   ],
   r: [
     { weight: 3, matches: isEngineDownload },
     { weight: 1, matches: isEngineStart },
-    { weight: 2, matches: (s) => s.stage === "ready" },
+    { weight: 0, matches: (s) => s.stage === "ready" },
   ],
 };
 

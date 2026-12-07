@@ -197,7 +197,8 @@ traceback both in the terminal and in the Viewer error.
   centre of the animation, so the line does not jump sideways as the text changes.
   A thin bar sits between the animation and the text. `progressFraction` gives each step a share
   (`STEPS`; Python's from step times measured on a cached load, R's guessed), and the two download
-  steps fill their share by count. `setAppStage` starts the count over, so each step counts only
+  steps fill their share by count. The last step (running the app) has no share, so reaching it
+  fills the bar; the loading screen goes away when it finishes. `setAppStage` starts the count over, so each step counts only
   its own downloads. The total still grows within a step as Pyodide finds more imports, so the
   component holds the furthest point reached and the bar never moves backwards.
 - `src/package-downloads.ts` — `countPackageDownloads` wraps the worker's global `fetch` and
