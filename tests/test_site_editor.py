@@ -37,13 +37,22 @@ def test_selecting_an_example_updates_the_url(page: Page) -> None:
     expect(page).to_have_url(f"{examples_url()}#app-with-plot")
 
 
-def test_example_descriptions_are_tooltips(page: Page) -> None:
+def test_example_descriptions(page: Page) -> None:
     page.goto(examples_url(), wait_until="domcontentloaded")
     links = page.locator(".shinylive-example-selector .example a")
+    about = page.locator(".shinylive-example-selector .about")
     expect(links.first).to_be_visible()
 
-    # The description is on hover only, not as a line under each title.
-    expect(page.locator(".shinylive-example-selector .about")).to_have_count(0)
+    # Only the selected example shows its description under its title.
+    expect(about).to_have_count(1)
+    expect(page.locator(".example.selected .about")).to_have_text(
+        "A slider and a text output that doubles its value"
+    )
+    links.filter(has_text="CPU info").click()
+    expect(about).to_have_count(1)
+    expect(page.locator(".example.selected .about")).to_have_text("CPU load monitor")
+
+    # Every example also has its description as a hover tooltip.
     expect(links.filter(has_text="CPU info")).to_have_attribute(
         "title", "CPU load monitor"
     )

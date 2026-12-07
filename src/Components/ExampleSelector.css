@@ -69,6 +69,13 @@
   font-weight: 500;
 }
 
+.shinylive-example-selector .example .about {
+  color: var(--colors-grey, grey);
+  font-size: small;
+  font-style: italic;
+  font-weight: 400;
+}
+
 .shinylive-example-selector > .categories > section > .divider {
   width: 100%;
   height: 1px;
