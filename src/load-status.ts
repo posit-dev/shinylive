@@ -43,11 +43,13 @@ export type LoadStatusStore = {
   set: (stage: LoadStage, error?: string) => void;
   // Takes the running totals from countPackageDownloads().
   setPackageDownloads: (counts: PackageDownloadCounts) => void;
-  // Also starts the package count over.
-  setAppStage: (appStage: AppStage) => void;
+  // Also starts the package count over. Ignored when `runId` is not the one
+  // given to the last resetAppProgress(): an older start can still be running
+  // in the worker after a re-run, and its steps are not this start's.
+  setAppStage: (appStage: AppStage, runId: number | null) => void;
   // Clears the app stage and starts the package count over. Called before
-  // each app (re)start.
-  resetAppProgress: () => void;
+  // each app (re)start, with a new id for that start.
+  resetAppProgress: (runId: number) => void;
   // Called when a Viewer mounts; returns the matching unregister.
   registerViewer: () => () => void;
   subscribe: (onChange: () => void) => () => void;
@@ -77,6 +79,7 @@ function createLoadStatusStore(): LoadStatusStore {
   // measured from the totals when the current step began.
   let counts = NO_COUNTS;
   let baseline = NO_COUNTS;
+  let currentRunId: number | null = null;
 
   const update = (next: LoadStatus) => {
     status = next;
@@ -114,13 +117,15 @@ function createLoadStatusStore(): LoadStatusStore {
 
     // Each step counts only its own downloads, so "Loading packages" does not
     // start at "(7 of 8)" after requirements.txt installed 7.
-    setAppStage: (appStage: AppStage) => {
+    setAppStage: (appStage: AppStage, runId: number | null) => {
+      if (runId !== currentRunId) return;
       if (status.appStage === appStage) return;
       baseline = counts;
       update({ ...status, appStage, packages: NO_PACKAGES });
     },
 
-    resetAppProgress: () => {
+    resetAppProgress: (runId: number) => {
+      currentRunId = runId;
       baseline = counts;
       if (status.appStage !== null) update({ ...status, appStage: null });
       updatePackages();

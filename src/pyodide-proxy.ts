@@ -404,7 +404,7 @@ class WebWorkerPyodideProxy implements PyodideProxy {
       } else if (msg.subtype === "packageDownloads") {
         loadStatusStore("python").setPackageDownloads(msg.counts);
       } else if (msg.subtype === "appStage") {
-        loadStatusStore("python").setAppStage(msg.stage);
+        loadStatusStore("python").setAppStage(msg.stage, msg.runId);
       } else if (msg.subtype === "callJS") {
         let fn = self as any;
         for (const el of msg.fnName) {

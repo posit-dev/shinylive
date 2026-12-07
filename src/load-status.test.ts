@@ -2,6 +2,8 @@ import { loadStatusStore, resetLoadStatusStores } from "./load-status";
 
 beforeEach(() => {
   resetLoadStatusStores();
+  // App steps count only for the current start.
+  loadStatusStore("python").resetAppProgress(1);
 });
 
 describe("initial state", () => {
@@ -236,7 +238,7 @@ describe("package downloads", () => {
   test("resetAppProgress() counts only later downloads", () => {
     const store = loadStatusStore("python");
     store.setPackageDownloads({ started: 5, finished: 5 });
-    store.resetAppProgress();
+    store.resetAppProgress(1);
     expect(store.get().packages).toEqual({ done: 0, total: 0 });
     store.setPackageDownloads({ started: 8, finished: 6 });
     expect(store.get().packages).toEqual({ done: 1, total: 3 });
@@ -245,7 +247,7 @@ describe("package downloads", () => {
   test("reset() starts the totals over for a new worker", () => {
     const store = loadStatusStore("python");
     store.setPackageDownloads({ started: 5, finished: 5 });
-    store.resetAppProgress();
+    store.resetAppProgress(1);
     store.reset();
     store.setPackageDownloads({ started: 2, finished: 1 });
     expect(store.get().packages).toEqual({ done: 1, total: 2 });
@@ -271,22 +273,22 @@ describe("app stage", () => {
   test("setAppStage() records the step and keeps the stage", () => {
     const store = loadStatusStore("python");
     store.set("ready");
-    store.setAppStage("app-run");
+    store.setAppStage("app-run", 1);
     expect(store.get()).toMatchObject({ stage: "ready", appStage: "app-run" });
   });
 
   test("resetAppProgress() clears the step for the next app start", () => {
     const store = loadStatusStore("python");
-    store.setAppStage("app-run");
-    store.resetAppProgress();
+    store.setAppStage("app-run", 1);
+    store.resetAppProgress(1);
     expect(store.get().appStage).toBeNull();
   });
 
   test("setAppStage() starts the package count over", () => {
     const store = loadStatusStore("python");
-    store.setAppStage("requirements");
+    store.setAppStage("requirements", 1);
     store.setPackageDownloads({ started: 7, finished: 7 });
-    store.setAppStage("packages");
+    store.setAppStage("packages", 1);
     expect(store.get().packages).toEqual({ done: 0, total: 0 });
     store.setPackageDownloads({ started: 8, finished: 7 });
     expect(store.get().packages).toEqual({ done: 0, total: 1 });
@@ -294,7 +296,7 @@ describe("app stage", () => {
 
   test("reset() clears the step", () => {
     const store = loadStatusStore("python");
-    store.setAppStage("packages");
+    store.setAppStage("packages", 1);
     store.reset();
     expect(store.get().appStage).toBeNull();
   });
@@ -324,12 +326,24 @@ describe("registerViewer()", () => {
 describe("download finished after the step changed", () => {
   test("done never exceeds total", () => {
     const store = loadStatusStore("python");
-    store.setAppStage("requirements");
+    store.setAppStage("requirements", 1);
     // One download in flight when the step changes.
     store.setPackageDownloads({ started: 1, finished: 0 });
-    store.setAppStage("packages");
+    store.setAppStage("packages", 1);
     // It finishes in the new step, before any new download starts.
     store.setPackageDownloads({ started: 1, finished: 1 });
     expect(store.get().packages).toEqual({ done: 0, total: 0 });
+  });
+});
+
+describe("steps from an older start", () => {
+  test("are ignored after a re-run", () => {
+    const store = loadStatusStore("python");
+    store.resetAppProgress(2);
+    // The first start is still running in the worker.
+    store.setAppStage("app-run", 1);
+    expect(store.get().appStage).toBeNull();
+    store.setAppStage("shiny-import", 2);
+    expect(store.get().appStage).toBe("shiny-import");
   });
 });

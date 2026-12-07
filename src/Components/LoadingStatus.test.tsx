@@ -76,6 +76,7 @@ describe("LoadingStatus", () => {
 
   beforeEach(() => {
     resetLoadStatusStores();
+    loadStatusStore("python").resetAppProgress(1);
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -99,13 +100,13 @@ describe("LoadingStatus", () => {
     const store = loadStatusStore("python");
     act(() => root.render(<LoadingStatus engine="python" />));
     act(() => store.set("ready"));
-    act(() => store.setAppStage("shiny-import"));
+    act(() => store.setAppStage("shiny-import", 1));
     expect(shownText()).toBe("Starting Shiny…");
-    act(() => store.setAppStage("packages"));
+    act(() => store.setAppStage("packages", 1));
     act(() => store.setPackageDownloads({ started: 4, finished: 1 }));
     expect(shownText()).toBe("Loading packages (1 of 4)…");
     act(() => store.setPackageDownloads({ started: 4, finished: 4 }));
-    act(() => store.setAppStage("app-run"));
+    act(() => store.setAppStage("app-run", 1));
     expect(shownText()).toBe("Running app.py…");
   });
 });
@@ -200,6 +201,7 @@ describe("LoadingStatus progress bar", () => {
 
   beforeEach(() => {
     resetLoadStatusStores();
+    loadStatusStore("python").resetAppProgress(1);
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -221,7 +223,7 @@ describe("LoadingStatus progress bar", () => {
     const store = loadStatusStore("python");
     act(() => root.render(<LoadingStatus engine="python" />));
     act(() => store.set("ready"));
-    act(() => store.setAppStage("packages"));
+    act(() => store.setAppStage("packages", 1));
     act(() => store.setPackageDownloads({ started: 7, finished: 6 }));
     const before = shownPercent();
     // Pyodide finds more imports: 6 of 7 becomes 7 of 26.

@@ -30,6 +30,14 @@ export function isPackageFile(input: RequestInfo | URL): boolean {
   return PACKAGE_FILE_RE.test(requestPath(input));
 }
 
+async function drain(response: Response): Promise<void> {
+  const reader = response.body?.getReader();
+  if (!reader) return;
+  while (!(await reader.read()).done) {
+    // Drop the chunk.
+  }
+}
+
 // Returns a fetch that calls `onChange` with running totals each time a
 // package download starts or finishes (finished includes failures).
 export function countPackageDownloads(
@@ -58,7 +66,9 @@ export function countPackageDownloads(
     }
     // Read a copy to learn when the body has arrived, and hand back the
     // original untouched, so the caller sees the same url, status, and body.
-    response.clone().arrayBuffer().then(finish, finish);
+    // Chunks are dropped as they arrive, so the copy never holds the whole
+    // file.
+    drain(response.clone()).then(finish, finish);
     return response;
   };
 }

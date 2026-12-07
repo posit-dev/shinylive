@@ -56,6 +56,32 @@ describe("countPackageDownloads", () => {
     expect(seen.at(-1)).toEqual({ started: 2, finished: 2 });
   });
 
+  test("finishes when the body arrives in several chunks", async () => {
+    const { fakeFetch, pending } = deferredFetch();
+    const seen: PackageDownloadCounts[] = [];
+    const counted = countPackageDownloads(fakeFetch, (c) => seen.push(c));
+    let push!: (chunk: Uint8Array | null) => void;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        push = (chunk) =>
+          chunk ? controller.enqueue(chunk) : controller.close();
+      },
+    });
+    const a = counted("https://x/a.whl");
+    pending[0](new Response(body));
+    const response = await a;
+    push(new Uint8Array([1, 2]));
+    await flush();
+    expect(seen.at(-1)).toEqual({ started: 1, finished: 0 });
+    push(new Uint8Array([3]));
+    push(null);
+    await flush();
+    expect(seen.at(-1)).toEqual({ started: 1, finished: 1 });
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+      new Uint8Array([1, 2, 3]),
+    );
+  });
+
   test("counts a failed download as finished and rethrows", async () => {
     const { fakeFetch, failures } = deferredFetch();
     const seen: PackageDownloadCounts[] = [];

@@ -25,7 +25,7 @@ interface PyodideWebWorkerInside
   postMessage(msg: NonReplyMessage): void;
   stdout_callback: (s: string) => void;
   stderr_callback: (s: string) => void;
-  shinyliveAppStage: (stage: AppStage) => void;
+  shinyliveAppStage: (stage: AppStage, runId?: number | null) => void;
 }
 declare let self: PyodideWebWorkerInside;
 
@@ -106,8 +106,14 @@ self.fetch = countPackageDownloads(self.fetch.bind(self) as Fetch, (counts) => {
 });
 
 // Called from _start_app (via `import js`) as each app start step begins.
-self.shinyliveAppStage = (stage: AppStage) => {
-  self.postMessage({ type: "nonreply", subtype: "appStage", stage });
+// Python's None arrives as undefined.
+self.shinyliveAppStage = (stage: AppStage, runId?: number | null) => {
+  self.postMessage({
+    type: "nonreply",
+    subtype: "appStage",
+    stage,
+    runId: runId ?? null,
+  });
 };
 
 // =============================================================================
@@ -323,6 +329,7 @@ export interface NonReplyMessageAppStage {
   type: "nonreply";
   subtype: "appStage";
   stage: AppStage;
+  runId: number | null;
 }
 
 export interface NonReplyMessagePackageDownloads {

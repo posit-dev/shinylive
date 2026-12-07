@@ -291,14 +291,16 @@ def _save_files(files: list[dict[str, str]], destdir: str, rm_destdir: bool = Tr
             with open(destdir + "/" + file["name"], "w") as f:
                 f.write(file["content"])
 
-def _report_app_stage(stage: str) -> None:
+def _report_app_stage(stage: str, run_id) -> None:
     # Defined by the web worker for the loading screen; absent when Pyodide runs
     # on the main thread.
     import js
     if hasattr(js, "shinyliveAppStage"):
-        js.shinyliveAppStage(stage)
+        # run_id lets the loading screen drop steps from an older start that
+        # is still running after a re-run.
+        js.shinyliveAppStage(stage, run_id)
 
-async def _install_requirements_from_dir(dir: str) -> None:
+async def _install_requirements_from_dir(dir: str, run_id = None) -> None:
     import os
     import re
     import micropip
@@ -308,7 +310,7 @@ async def _install_requirements_from_dir(dir: str) -> None:
     files = os.listdir(dir)
     if "requirements.txt" not in files:
         return
-    _report_app_stage("requirements")
+    _report_app_stage("requirements", run_id)
     with open(os.path.join(dir, "requirements.txt"), "r") as f:
         reqs = f.readlines()
 
@@ -453,9 +455,9 @@ class ShinyExpressAppModule:
         import shiny.express
         self.app = shiny.express.wrap_express_app(app_path)
 
-async def _start_app(app_name, scope = _shiny_app_registry, dev_mode = False):
+async def _start_app(app_name, scope = _shiny_app_registry, dev_mode = False, run_id = None):
     # On a fresh engine, importing shiny takes about a second.
-    _report_app_stage("shiny-import")
+    _report_app_stage("shiny-import", run_id)
     import os
     import sys
     import importlib
@@ -480,9 +482,9 @@ async def _start_app(app_name, scope = _shiny_app_registry, dev_mode = False):
     app_dir = f"/home/pyodide/{app_name}"
     sys.path.insert(0, app_dir)
 
-    await _install_requirements_from_dir(app_dir)
+    await _install_requirements_from_dir(app_dir, run_id)
 
-    _report_app_stage("packages")
+    _report_app_stage("packages", run_id)
     await _load_packages_from_dir(app_dir)
 
     # This prevents random occurrences of ModuleNotFoundError.
@@ -496,7 +498,7 @@ async def _start_app(app_name, scope = _shiny_app_registry, dev_mode = False):
         os.environ["SHINY_DEV_MODE"] = "1"
 
     # Runs app.py, including its own imports.
-    _report_app_stage("app-run")
+    _report_app_stage("app-run", run_id)
     if shiny.express.is_express_app("app.py", app_dir):
         app_obj = ShinyExpressAppModule(Path(app_dir) / "app.py")
     else:
