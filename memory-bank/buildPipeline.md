@@ -78,10 +78,8 @@ no `webr/shiny-<minor>/` images.
   `StaticFiles` (`shiny/http_staticfiles.py`) strips that prefix with an unescaped regex, so
   a `+` in a version (such as a local part, `+g<sha>`) made every file 404 (widgets render
   blank). `_set_static_files_route_path()` in `src/hooks/usePyodide.tsx` works around this
-  by setting `scope["route_path"]`, which that class uses instead of the regex. The
-  shinywidgets Makefile rule still builds its wheel without the local part, by setting
-  `SETUPTOOLS_SCM_PRETEND_VERSION` (computed with `setuptools_scm`, in
-  `requirements-dev.txt`), as py-shiny does with `local_scheme = "no-local-version"`.
+  by setting `scope["route_path"]`, which that class uses instead of the regex. So the
+  shinywidgets wheel keeps its local part (such as `0.8.2.post1.dev214+g9a917d7`).
 - `make update_packages_lock` — regenerates all of `shinylive_lock.json` from
   `shinylive_requirements.json`, with PyPI packages at the version each entry names (`latest` or
   exact). Run it after editing
