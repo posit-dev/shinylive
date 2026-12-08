@@ -1,0 +1,9 @@
+"$schema" = "https://conductor.build/schemas/settings.repo.schema.json"
+
+[scripts]
+run_mode = "concurrent"
+# Build a new workspace, with downloads and submodule mirrors shared across
+# worktrees (see `make help`).
+setup = "make ai-setup"
+# Remove the workspace's build output and prune old shared downloads.
+archive = "make ai-teardown"
