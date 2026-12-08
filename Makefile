@@ -79,12 +79,18 @@ LIBSASS_WHEEL=libsass-0.23.0-cp314-abi3-pyemscripten_2026_0_wasm32.whl
 
 VENV = venv
 PYBIN = $(VENV)/bin
+# uv creates the venv, installs into it, and builds the local wheels. It is
+# looked up only when a recipe uses it, so targets that need no Python (such as
+# `make help` or `make test-unit`) still run without it.
+UV = $(or $(shell command -v uv 2>/dev/null),$(error uv is not installed. Install it: https://docs.astral.sh/uv/getting-started/installation/))
+# Install into the venv, as in `$(UV_PIP_INSTALL) -r requirements-dev.txt`.
+UV_PIP_INSTALL = $(UV) pip install --python $(PYBIN)/python
 
 # Any targets that depend on $(VENV) or $(PYBIN) will cause the venv to be
-# created. To use the ven, python scripts should run with the prefix $(PYBIN),
-# as in `$(PYBIN)/pip`.
+# created. To use the venv, python scripts should run with the prefix $(PYBIN),
+# as in `$(PYBIN)/pytest`.
 $(VENV):
-	python3 -m venv $(VENV)
+	$(UV) venv --python python3 $(VENV)
 
 $(PYBIN): $(VENV)
 
@@ -196,7 +202,7 @@ all: node_modules \
 # leaves build/ whole. The copy also drops the Pyodide folders of earlier
 # releases (pyodide-<version>/): the assets release carries one py-shiny.
 dist: buildjs $(PYBIN)
-	$(PYBIN)/pip install -r requirements-dev.txt
+	$(UV_PIP_INSTALL) -r requirements-dev.txt
 	mkdir -p $(DIST_DIR)
 	rm -rf shinylive-$(SHINYLIVE_VERSION)
 	cp -LR $(BUILD_DIR) shinylive-$(SHINYLIVE_VERSION)
@@ -364,7 +370,7 @@ serve-r:
 # (the Python language server). This keeps the site under the GitHub Pages
 # 1 GB limit.
 _shinylive: $(PYBIN)
-	$(PYBIN)/pip install -r requirements-dev.txt
+	$(UV_PIP_INSTALL) -r requirements-dev.txt
 	# Start from empty directories, so no file from an earlier build (such as
 	# a per-minor R image that has since been removed from the build) stays.
 	rm -rf $(SHINYLIVE_DIR)/py $(SHINYLIVE_DIR)/r
@@ -399,12 +405,12 @@ package-faicons: $(PACKAGE_DIR)/$(FAICONS_WHEEL)
 $(PACKAGE_DIR)/$(HTMLTOOLS_WHEEL): $(PYBIN) $(PACKAGE_DIR)/py-htmltools
 	# Remove any old copies of the package
 	rm -f $(PACKAGE_DIR)/htmltools*.whl
-	. $(PYBIN)/activate && cd $(PACKAGE_DIR)/py-htmltools && pip wheel --no-deps -w ../  .
+	. $(PYBIN)/activate && cd $(PACKAGE_DIR)/py-htmltools && $(UV) build --wheel --out-dir .. .
 
 $(PACKAGE_DIR)/$(SHINY_WHEEL): $(PYBIN) $(PACKAGE_DIR)/py-shiny
 	# Remove any old copies of the package
 	rm -f $(PACKAGE_DIR)/shiny*.whl
-	. $(PYBIN)/activate && cd $(PACKAGE_DIR)/py-shiny && pip wheel --no-deps -w ../ .
+	. $(PYBIN)/activate && cd $(PACKAGE_DIR)/py-shiny && $(UV) build --wheel --out-dir .. .
 
 $(PACKAGE_DIR)/$(SHINYWIDGETS_WHEEL): $(PYBIN) $(PACKAGE_DIR)/py-shinywidgets
 	# Remove any old copies of the package
@@ -415,15 +421,15 @@ $(PACKAGE_DIR)/$(SHINYWIDGETS_WHEEL): $(PYBIN) $(PACKAGE_DIR)/py-shinywidgets
 	# space, so the wheel would not be found. Computing the version first, with
 	# `&&`, stops the build if it fails instead of quietly building a wheel with
 	# the `+`.
-	$(PYBIN)/pip install -r requirements-dev.txt
+	$(UV_PIP_INSTALL) -r requirements-dev.txt
 	. $(PYBIN)/activate && cd $(PACKAGE_DIR)/py-shinywidgets && \
 		version="$$(python -c "from setuptools_scm import get_version; print(get_version(version_scheme='no-guess-dev', local_scheme='no-local-version', git_describe_command=\"git describe --dirty --tags --long --match 'v*'\"))")" && \
-		SETUPTOOLS_SCM_PRETEND_VERSION="$$version" pip wheel --no-deps -w ../ .
+		SETUPTOOLS_SCM_PRETEND_VERSION="$$version" $(UV) build --wheel --out-dir .. .
 
 $(PACKAGE_DIR)/$(FAICONS_WHEEL): $(PYBIN) $(PACKAGE_DIR)/py-faicons
 	# Remove any old copies of the package
 	rm -f $(PACKAGE_DIR)/faicons*.whl
-	. $(PYBIN)/activate && cd $(PACKAGE_DIR)/py-faicons && pip wheel --no-deps -w ../ .
+	. $(PYBIN)/activate && cd $(PACKAGE_DIR)/py-faicons && $(UV) build --wheel --out-dir .. .
 
 $(PACKAGE_DIR)/$(LIBSASS_WHEEL): $(PYBIN)
 	rm -f $(PACKAGE_DIR)/libsass*.whl
@@ -438,12 +444,12 @@ LOCAL_WHEELS = $(PACKAGE_DIR)/$(HTMLTOOLS_WHEEL) $(PACKAGE_DIR)/$(SHINY_WHEEL) \
 
 ## Update the shinylive_lock.json file, based on shinylive_requirements.json
 update_packages_lock: $(PYBIN) $(BUILD_DIR)/shinylive/pyodide $(LOCAL_WHEELS)
-	$(PYBIN)/pip install -r requirements-dev.txt
+	$(UV_PIP_INSTALL) -r requirements-dev.txt
 	. $(PYBIN)/activate && scripts/pyodide_packages.py generate_lockfile
 
 ## Update the shinylive_lock.json file, but with local packages only
 update_packages_lock_local: $(PYBIN) $(BUILD_DIR)/shinylive/pyodide $(LOCAL_WHEELS)
-	$(PYBIN)/pip install -r requirements-dev.txt
+	$(UV_PIP_INSTALL) -r requirements-dev.txt
 	. $(PYBIN)/activate && scripts/pyodide_packages.py update_lockfile_local
 
 ## Download packages in shinylive_lock.json from PyPI
@@ -452,7 +458,7 @@ retrieve_packages: $(PYBIN) $(BUILD_DIR)/shinylive/pyodide \
 		$(BUILD_DIR)/shinylive/pyodide/$(SHINY_WHEEL) \
 		$(BUILD_DIR)/shinylive/pyodide/$(SHINYWIDGETS_WHEEL) \
 		$(BUILD_DIR)/shinylive/pyodide/$(FAICONS_WHEEL)
-	$(PYBIN)/pip install -r requirements-dev.txt
+	$(UV_PIP_INSTALL) -r requirements-dev.txt
 	mkdir -p $(BUILD_DIR)/shinylive/pyodide
 	. $(PYBIN)/activate && scripts/pyodide_packages.py retrieve_packages
 
@@ -524,7 +530,7 @@ test-unit: node_modules
 
 ## Run the tests for the Python build scripts in scripts/; needs no build
 test-scripts: $(PYBIN)
-	$(PYBIN)/pip install -r requirements-dev.txt "pytest>=8.0" "pytest-timeout>=2.3"
+	$(UV_PIP_INSTALL) -r requirements-dev.txt "pytest>=8.0" "pytest-timeout>=2.3"
 	# Drop pytest.ini's addopts: they are for the browser tests (xdist, Playwright).
 	$(PYBIN)/pytest -o addopts="" scripts/
 
@@ -539,8 +545,8 @@ test-unit-coverage: node_modules
 # The `##` line has to sit directly above the target for `make help` to find it.
 ## Install the Python dependencies for the tests in tests/
 test-deps: $(PYBIN) $(PACKAGE_DIR)/py-shiny
-	$(PYBIN)/pip install -r requirements-test.txt
-	$(PYBIN)/pip install $(PACKAGE_DIR)/py-shiny
+	$(UV_PIP_INSTALL) -r requirements-test.txt
+	$(UV_PIP_INSTALL) $(PACKAGE_DIR)/py-shiny
 	$(PYBIN)/playwright install --with-deps chromium
 
 # Arguments shared by the example app test targets. Set EXAMPLES_ENGINE (`py` or
