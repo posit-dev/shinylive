@@ -23,8 +23,7 @@ pin, edit its `version` and splice the entry from `_get_pypi_package_info(name, 
 lock; do not run `make update_packages_lock`
 ([posit-dev/shinylive#233](https://github.com/posit-dev/shinylive/issues/233)).
 `make check-packages` prints each bundled package next to its newest PyPI release and fails when a
-shiny-family package (shiny, htmltools, shinyswatch, shinywidgets, faicons, shinychat) is behind;
-the py-shiny release skill runs it.
+shiny-family package (shiny, htmltools, shinyswatch, shinywidgets, faicons, shinychat) is behind.
 
 That is the one shiny this build bundles, on the Pyodide in the `Makefile`. Each shiny version runs
 on exactly one Pyodide, so older shiny versions are not built here: the site reuses the Pyodide
