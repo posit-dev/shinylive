@@ -3,79 +3,49 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pandas as pd
-from shiny import App, render, ui
+from shiny.express import input, output_args, render, ui
 
 mtcars = pd.read_csv(Path(__file__).parent / "mtcars.csv")
 mtcars.drop(["disp", "hp", "drat", "qsec", "vs", "gear", "carb"], axis=1, inplace=True)
 
+# Smaller font for preformatted text
+ui.head_content(ui.tags.style("pre, table.table { font-size: smaller; }"))
 
-app_ui = ui.page_fluid(
-    ui.head_content(
-        ui.tags.style(
-            """
-        /* Smaller font for preformatted text */
-        pre, table.table {
-          font-size: smaller;
-        }
-
-        pre, table.table {
-            font-size: smaller;
-        }
-        """
-        )
-    ),
-    ui.layout_columns(
-        ui.card(
-            ui.input_radio_buttons("plot_type", "Plot type", ["matplotlib", "plotnine"])
-        ),
-        ui.output_plot("plot1", click=True, dblclick=True, hover=True, brush=True),
-        col_widths=[4, 8],
-    ),
-    ui.layout_columns(
-        ui.output_code("click_info"),
-        ui.output_code("dblclick_info"),
-        ui.output_code("hover_info"),
-        ui.output_code("brush_info"),
-        col_widths=[3, 3, 3, 3],
-    ),
-)
+with ui.sidebar():
+    ui.input_radio_buttons("plot_type", "Plot type", ["matplotlib", "plotnine"])
 
 
-def server(input, output, session):
-    @render.plot(alt="A scatterplot")
-    def plot1():
-        if input.plot_type() == "matplotlib":
-            fig, ax = plt.subplots()
-            plt.title("Good old mtcars")
-            ax.scatter(mtcars["wt"], mtcars["mpg"])
-            return fig
+@output_args(click=True, dblclick=True, hover=True, brush=True)
+@render.plot(alt="A scatterplot")
+def plot1():
+    if input.plot_type() == "matplotlib":
+        fig, ax = plt.subplots()
+        plt.title("Good old mtcars")
+        ax.scatter(mtcars["wt"], mtcars["mpg"])
+        return fig
 
-        elif input.plot_type() == "plotnine":
-            from plotnine import aes, geom_point, ggplot, ggtitle
+    elif input.plot_type() == "plotnine":
+        from plotnine import aes, geom_point, ggplot, ggtitle
 
-            p = (
-                ggplot(mtcars, aes("wt", "mpg"))
-                + geom_point()
-                + ggtitle("Good old mtcars")
-            )
+        p = ggplot(mtcars, aes("wt", "mpg")) + geom_point() + ggtitle("Good old mtcars")
 
-            return p
+        return p
 
-    @render.code()
+
+with ui.layout_columns(col_widths=[3, 3, 3, 3]):
+
+    @render.code
     def click_info():
         return "click:\n" + json.dumps(input.plot1_click(), indent=2)
 
-    @render.code()
+    @render.code
     def dblclick_info():
         return "dblclick:\n" + json.dumps(input.plot1_dblclick(), indent=2)
 
-    @render.code()
+    @render.code
     def hover_info():
         return "hover:\n" + json.dumps(input.plot1_hover(), indent=2)
 
-    @render.code()
+    @render.code
     def brush_info():
         return "brush:\n" + json.dumps(input.plot1_brush(), indent=2)
-
-
-app = App(app_ui, server, debug=True)
