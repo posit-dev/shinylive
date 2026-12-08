@@ -44,9 +44,9 @@ skipped instead of failing). When true:
 3. `marocchino/sticky-pull-request-comment` (pinned by SHA) posts it as one PR comment with header
    `jest-coverage-report`, updated in place on each push.
 
-**`test-site`** is a matrix of `shard: [1, 2, 3]` with `fail-fast: false`. Each job runs
+**`test-site`** is a matrix of `shard: [1, 2, 3, 4]` with `fail-fast: false`. Each job runs
 `make submodules`, `make all` (with `GOOGLE_TAG_MANAGER_ID` set, as for the deployed build), then
-`make test-site` with `SITE_SHARD=<n>/3`, which the Makefile turns into `--shard=<n>/3` (the same
+`make test-site` with `SITE_SHARD=<n>/4`, which the Makefile turns into `--shard=<n>/4` (the same
 `_ShardPlugin` as the example suite). So a broken editor, URL loading, static export, or shiny
 version selection (`tests/test_site_shiny_version.py`) stops the deploy. The site tests boot an
 engine each and run one at a time, so in one job they took about nine minutes; a second

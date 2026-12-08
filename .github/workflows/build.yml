@@ -102,14 +102,14 @@ jobs:
   # `make test-site` is `-m "site and not loader"`; the loader half runs in
   # test-loader.yml.
   test-site:
-    name: Site tests (shard ${{ matrix.shard }}/3)
+    name: Site tests (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
 
     steps:
       - uses: actions/checkout@v7
@@ -132,9 +132,9 @@ jobs:
         run: |
           make all
 
-      - name: Run site and static export tests (shard ${{ matrix.shard }}/3)
+      - name: Run site and static export tests (shard ${{ matrix.shard }}/4)
         env:
-          SITE_SHARD: ${{ matrix.shard }}/3
+          SITE_SHARD: ${{ matrix.shard }}/4
         run: |
           make test-site
 

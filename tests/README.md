@@ -47,8 +47,8 @@ make test-site              # the site and export suites
 
 `EXAMPLES_ENGINE=py|r` and `EXAMPLES_SHARD=1/3` run part of the example suite; CI
 splits it both ways, in `test-apps.yml`. `SITE_SHARD=1/3` does the same for the
-site tests, which CI splits into three `test-site` jobs in `build.yml`; the
-deploy waits for all three.
+site tests, which CI splits into four `test-site` jobs in `build.yml`; the
+deploy waits for all four.
 
 ## Static exports without the Python package
 
