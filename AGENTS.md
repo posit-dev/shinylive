@@ -17,7 +17,7 @@ Setup (once): `make submodules`, then `make all` (downloads Pyodide and webR, bu
 - `make test-deps` — once, installs pytest deps, Shiny from the `packages/py-shiny` submodule (the bundled shiny), and chromium
 - `make test-examples`, `make test-examples-intent`, `make test-site`, `make test-loader` — browser tests; need `make all` first
 - `venv/bin/pytest tests/test_site_editor.py -k "name"` — one browser test
-- `EXAMPLES_ENGINE=py|r` and `EXAMPLES_SHARD=1/3` — run part of the example suite
+- `EXAMPLES_ENGINE=py|r` and `EXAMPLES_SHARD=1/3` — run part of the example suite; `SITE_SHARD=1/3` does the same for `make test-site`
 - `make examples-check-index` — every example on disk must be listed in `examples/index.json`
 - `make update_shiny_versions` — recompute `shiny_versions.json`: R from CRAN (the last five minors), Python from `python_releases` plus the bundled shiny in `shinylive_lock.json`
 - `make update_packages_lock` — regenerate `shinylive_lock.json` after editing `shinylive_requirements.json`

@@ -25,11 +25,20 @@ the hash of `shiny_versions.json`. These are the earlier shinylive release archi
 
 ## build.yml
 
-Three jobs, in order: `test-unit` → `build` → `deploy-gh-pages`.
+Four jobs: `test-unit` and the `test-site` matrix run side by side; `build` waits for both, then
+`deploy-gh-pages` waits for `build`.
 
 **`test-unit`** needs no build. It runs `npm ci`, `npm run type-check` (`tsc --noEmit`),
 `npm run test:unit` (jest), and, on Python 3.11, `make test-scripts` (pytest over the tests for
-the build scripts in `scripts/`). A failure here stops everything after it.
+the build scripts in `scripts/`). A failure here stops the deploy.
+
+**`test-site`** is a matrix of `shard: [1, 2, 3]` with `fail-fast: false`. Each job runs
+`make submodules`, `make all` (with `GOOGLE_TAG_MANAGER_ID` set, as for the deployed build), then
+`make test-site` with `SITE_SHARD=<n>/3`, which the Makefile turns into `--shard=<n>/3` (the same
+`_ShardPlugin` as the example suite). So a broken editor, URL loading, static export, or shiny
+version selection (`tests/test_site_shiny_version.py`) stops the deploy. The site tests boot an
+engine each and run one at a time, so in one job they took about nine minutes; a second
+`make all` per shard costs about two. Reports upload as `test-site-report-<n>` even on failure.
 
 Coverage is reported, never enforced. The env var `REPORT_COVERAGE` is true only for a
 `pull_request` event from a branch in this repo (a fork PR gets a read-only token, so the steps are
@@ -41,12 +50,10 @@ skipped instead of failing). When true:
 3. `marocchino/sticky-pull-request-comment` (pinned by SHA) posts it as one PR comment with header
    `jest-coverage-report`, updated in place on each push.
 
-**`build`** (Python 3.11) runs `make submodules`, `make all` (with `GOOGLE_TAG_MANAGER_ID` set), then
-`make test-site`. The site tests run here, before the deploy steps, so a broken editor, URL loading,
-static export, or shiny version selection (`tests/test_site_shiny_version.py`) stops the deploy.
-`make all` here leaves `R_SHINY_IMAGE_BASE_URL` empty, so the deployed R site has one shiny
-version. Test results upload as the `test-site-report` artifact even on
-failure. Then, depending on the ref and event:
+**`build`** (Python 3.11) does not run on `pull_request` events: a PR deploys nothing, and the
+`test-site` jobs have already run `make all`. Otherwise it runs `make submodules` and `make all`
+(with `GOOGLE_TAG_MANAGER_ID` set). `make all` here leaves `R_SHINY_IMAGE_BASE_URL` empty, so the
+deployed R site has one shiny version. Then, depending on the ref and event:
 
 - **`refs/heads/deploy` → shinylive.io.** Assumes the AWS role `ShinyliveDeploy`, gzips
   `_shinylive/r/shinylive/webr/R.wasm`, runs `aws s3 sync _shinylive s3://shinylive.io --delete`,
@@ -59,7 +66,8 @@ failure. Then, depending on the ref and event:
 **`deploy-gh-pages`** runs only on `refs/heads/main`, after `build`, and publishes the artifact with
 `actions/deploy-pages` (environment `github-pages`, so posit-dev.github.io/shinylive).
 
-PRs run `test-unit` and `build` (including `make test-site`) but none of the deploy steps.
+PRs run `test-unit` and `test-site`; `build` shows as skipped, and `pr-done.yml` counts a skipped
+check as passing.
 
 ## test-apps.yml
 
@@ -131,7 +139,7 @@ past the py-shiny a release carries, add the release to `python_releases` in
 shiny version (`pythonPackageVersions.md`).
 
 After the PR merges, publishing a GitHub release runs `build.yml` with `event_name == 'release'`. In
-the `build` job, after `make all` and `make test-site`:
+the `build` job, which runs after the `test-site` jobs pass and then runs `make all`:
 
 1. **Check that version number matches release tag**: `github.ref` must equal
    `refs/tags/v<package.json version>`, so tag `v0.10.16` needs `"version": "0.10.16"`. A mismatch

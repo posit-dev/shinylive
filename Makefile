@@ -508,8 +508,9 @@ test-examples-intent: test-deps
 
 # The site tests cover the build itself rather than any example app: the editor,
 # apps loaded from the URL, and a static export assembled from build/ by
-# tests/export_app.py. There is one engine's worth of work here, so they run in a
-# single job rather than the examples' engine x shard matrix.
+# tests/export_app.py. Set SITE_SHARD (as in `1/3`) to run part of them; CI
+# splits them across jobs in build.yml, because each test boots an engine and
+# they run one at a time.
 #
 # This and `test-loader` are halves of a pair: every test in tests/ marked `site`
 # is in exactly one of them. The loader tests are split out because they boot an
@@ -518,7 +519,9 @@ test-examples-intent: test-deps
 # both covers the whole `site` marker.
 ## Run the site and static export tests (needs `make all`)
 test-site: test-deps
-	$(PYBIN)/pytest tests -m "site and not loader" $(if $(CI),--reruns 1 --tracing retain-on-failure)
+	$(PYBIN)/pytest tests -m "site and not loader" \
+	  $(if $(SITE_SHARD),--shard=$(SITE_SHARD)) \
+	  $(if $(CI),--reruns 1 --tracing retain-on-failure)
 
 # The other half of the pair above. Slow by nature: most of these load a real
 # engine, and one deliberately delays the load so the loader has stages to
