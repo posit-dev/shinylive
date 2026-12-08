@@ -55,7 +55,9 @@ export function FileTabs({
                 aria-description={isActiveFile ? "Click to rename" : undefined}
                 onClick={() => {
                   selectFile(f.name);
-                  setFocusOnEditor(true);
+                  // A click on the open file renames it. Moving focus to the
+                  // editor then would close the rename box at once.
+                  if (!isActiveFile) setFocusOnEditor(true);
                 }}
               >
                 {editingCurrentFilename ? editingFilename : f.name}
