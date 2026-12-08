@@ -29,19 +29,21 @@ These are the finished `pyodide-<version>/` folders of the older Python shiny ve
 
 Three jobs, in order: `test-unit` → `build` → `deploy-gh-pages`.
 
-**`test-unit`** needs no build. It runs `npm ci`, `npm run type-check` (`tsc --noEmit`),
-`npm run test:unit` (jest), and, on Python 3.11, `make test-scripts` (pytest over the tests for
-the build scripts in `scripts/`). A failure here stops everything after it.
+**`test-unit`** needs no build. It runs `npm ci`, `npm run type-check` (`tsc --noEmit`), lint, the
+format check, on Python 3.11, `make test-scripts` (pytest over the tests for the build scripts in `scripts/`),
+then `npm run test:unit:coverage` (jest with coverage). A failure here stops everything after it.
 
-Coverage is reported, never enforced. The env var `REPORT_COVERAGE` is true only for a
-`pull_request` event from a branch in this repo (a fork PR gets a read-only token, so the steps are
-skipped instead of failing). When true:
+Coverage is enforced per file. `coverageThreshold` in `jest.config.js` uses a glob key, so jest
+checks each loaded file on its own against 85% for statements, branches, functions, and lines, and
+the coverage step fails if any file is below. Then, even after a failure:
 
-1. `ArtiomTr/jest-coverage-report-action` (pinned by SHA) adds uncovered-line annotations and
-   returns the report as markdown;
-2. the report is written to the run summary;
-3. `marocchino/sticky-pull-request-comment` (pinned by SHA) posts it as one PR comment with header
-   `jest-coverage-report`, updated in place on each push.
+1. `testing-helpers/coverage-below.js` reads `coverage/coverage-summary.json` and writes a markdown
+   table of the files and metrics below the threshold (empty when none are). A non-empty report goes
+   to the run summary.
+2. On a `pull_request` from a branch in this repo (`REPORT_COVERAGE`; fork PRs get a read-only
+   token), `marocchino/sticky-pull-request-comment` (pinned by SHA, header `jest-coverage-report`)
+   posts the report as one PR comment when it is non-empty, and deletes that comment when it is
+   empty. A PR that meets the threshold has no coverage comment.
 
 **`build`** (Python 3.11) runs `make submodules`, `make all` (with `GOOGLE_TAG_MANAGER_ID` set), then
 `make test-site`. The site tests run here, before the deploy steps, so a broken editor, URL loading,
