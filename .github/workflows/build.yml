@@ -198,7 +198,8 @@ jobs:
           AWS_CLOUDFRONT_DISTRIBUTION_ID: "E2SN9UWE8YY9EG"
         run: |
           uv tool install awscli
-          export PATH="$(uv tool dir --bin):$PATH"
+          tool_bin=$(uv tool dir --bin)
+          export PATH="$tool_bin:$PATH"
           gzip -k _shinylive/r/shinylive/webr/R.wasm
           aws s3 sync _shinylive s3://shinylive.io --delete
           aws s3 cp --exclude "*" --include "*.data" --include "*.so" --recursive --content-type="application/wasm" --metadata-directive="REPLACE" s3://shinylive.io/r/shinylive/webr/ s3://shinylive.io/r/shinylive/webr/
