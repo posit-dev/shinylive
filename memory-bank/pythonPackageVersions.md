@@ -34,7 +34,7 @@ app picks a version is in `shinyVersions.md`.
 
 ## `scripts/pyodide_packages.py`
 
-One subcommand per Makefile target. All run inside `venv/` with `requirements-dev.txt`
+One subcommand per Makefile target. All run inside `venv/` (made by `uv venv`, filled by `uv pip install`) with `requirements-dev.txt`
 (`pkginfo`, `requirements-parser`, `packaging`) installed.
 
 - `generate_lockfile` (`make update_packages_lock`) — reads every requirement. Local packages get
@@ -101,7 +101,7 @@ for each one, so check the `make all` output after a Pyodide bump.
 
 The `Makefile` helper `_get_version` greps `^__version__ = ` in `__version.py`, `__init__.py`, or
 `_version.py` of each package and builds file names like
-`shiny-$(SHINY_VERSION)-py3-none-any.whl`. `pip wheel --no-deps` builds them into `packages/`.
+`shiny-$(SHINY_VERSION)-py3-none-any.whl`. `uv build --wheel` builds them into `packages/`.
 Because the rules are keyed on that file name:
 
 - An uninitialized submodule gives an empty version and a broken file name.
