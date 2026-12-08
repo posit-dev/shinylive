@@ -94,6 +94,14 @@ def test_ai_teardown_keeps_the_shared_cache(worktree: Path, tmp_path: Path) -> N
     old.parent.mkdir()
     old.write_bytes(b"old")
     os.utime(old, (0, 0))
+    # A saved release folder is kept or removed whole, by the folder's time.
+    used = cache / "shiny-releases" / "pyodide-0.27.7-aaaa"
+    unused = cache / "shiny-releases" / "pyodide-0.27.7-bbbb"
+    for folder in [used, unused]:
+        folder.mkdir(parents=True)
+        (folder / "old-file.whl").write_bytes(b"x")
+        os.utime(folder / "old-file.whl", (0, 0))
+    os.utime(unused, (0, 0))
     (worktree / "build").mkdir()
     (worktree / "venv").mkdir()
 
@@ -104,6 +112,8 @@ def test_ai_teardown_keeps_the_shared_cache(worktree: Path, tmp_path: Path) -> N
     # Only files unused for SHARED_DOWNLOAD_MAX_AGE days leave the cache.
     assert recent.read_bytes() == b"recent"
     assert not old.exists()
+    assert (used / "old-file.whl").exists()
+    assert not unused.exists()
 
 
 # ---------------------------------------------------------------------------

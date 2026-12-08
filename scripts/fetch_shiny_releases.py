@@ -5,7 +5,7 @@ Each shiny version runs on exactly one Pyodide. Older py-shiny versions keep
 the Pyodide and packages of the shinylive release that shipped them, listed in
 shiny_versions.json's `python_releases` (minor -> release tag, shiny version,
 Pyodide version). For each one, this downloads the release's
-shinylive-<version>.tar.gz into downloads/ (once), and copies its
+shinylive-<version>.tar.gz into a temp folder, and copies its
 shinylive/pyodide/ files into build/shinylive/pyodide-<pyodide version>/:
 
 - the Pyodide runtime files, shared by every release on that Pyodide;
@@ -19,6 +19,12 @@ name with different content (a locally built wheel), the later one goes in a
 <tag>/ subfolder and that release's lock points there. `make dist` leaves these folders
 out: the assets release carries one py-shiny.
 
+Each finished folder is saved in downloads/shiny-releases/, keyed by the
+releases it was built from. A build with the same `python_releases` copies it
+from there and downloads nothing. `make ai-setup` shares downloads/ across
+worktrees. The release archives (about 400 MB each) are not kept: they are only
+needed when `python_releases` changes.
+
 Usage: fetch_shiny_releases.py
 """
 
@@ -26,6 +32,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import sys
 import tarfile
@@ -38,6 +45,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 VERSIONS = ROOT / "shiny_versions.json"
 DOWNLOADS = ROOT / "downloads"
+RESULTS = DOWNLOADS / "shiny-releases"
 BUILD = ROOT / "build" / "shinylive"
 RELEASE_URL = "https://github.com/posit-dev/shinylive/releases/download/{tag}/shinylive-{version}.tar.gz"
 CDN_URL = "https://cdn.jsdelivr.net/pyodide/v{version}/full/"
@@ -71,14 +79,31 @@ def stock_lock_name(pyodide_version: str) -> str:
     return f"pyodide-lock-{pyodide_version}.json"
 
 
-def remove_unused_archives(tags: set[str]) -> None:
-    """Delete downloaded release archives that no listed release uses, so the
-    downloads/ folder (and the CI cache of it) does not keep growing."""
-    keep = {archive_name(tag) for tag in tags}
+def result_path(folder: str, stamp: str) -> Path:
+    """Where the finished folder built from `stamp` is saved."""
+    key = hashlib.sha256(stamp.encode()).hexdigest()[:16]
+    return RESULTS / f"{folder}-{key}"
+
+
+def remove_archives() -> None:
+    """Delete release archives that earlier builds kept in downloads/. The
+    finished folders are saved instead."""
     for old in DOWNLOADS.glob("shinylive-*.tar.gz"):
-        if old.name not in keep:
-            print(f"Removing {old.relative_to(ROOT)}")
-            old.unlink()
+        print(f"Removing {old.relative_to(ROOT)}")
+        old.unlink()
+
+
+def save_result(dest: Path, saved: Path) -> None:
+    """Copy the finished folder `dest` to `saved`, under another name first and
+    renamed when complete, so another build never copies a partial folder."""
+    saved.parent.mkdir(parents=True, exist_ok=True)
+    tmp = saved.with_name(f"{saved.name}.{os.getpid()}.tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.copytree(dest, tmp)
+    try:
+        tmp.rename(saved)
+    except OSError:  # another build saved it first
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def remove_unused_stock_locks(pyodide_versions: set[str]) -> None:
@@ -100,18 +125,13 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def _download(tag: str) -> Path:
+def _download(tag: str, into: Path) -> Path:
     version = tag.removeprefix("v")
-    dest = DOWNLOADS / archive_name(tag)
-    if dest.exists():
-        return dest
-    DOWNLOADS.mkdir(exist_ok=True)
+    dest = into / archive_name(tag)
     url = RELEASE_URL.format(tag=tag, version=version)
     print(f"Downloading {url}")
-    part = dest.with_suffix(".part")
-    with urllib.request.urlopen(url, timeout=600) as response, open(part, "wb") as f:
+    with urllib.request.urlopen(url, timeout=600) as response, open(dest, "wb") as f:
         shutil.copyfileobj(response, f)
-    part.rename(dest)
     return dest
 
 
@@ -253,7 +273,6 @@ def main() -> int:
     for minor, release in releases.items():
         by_folder.setdefault(folder_name(release["pyodide"]), {})[minor] = release
 
-    remove_unused_archives({release["release"] for release in releases.values()})
     remove_unused_stock_locks({release["pyodide"] for release in releases.values()})
 
     # Folders for a Pyodide no release uses any more.
@@ -271,15 +290,27 @@ def main() -> int:
             print(f"{dest.relative_to(ROOT)} is up to date")
             continue
         shutil.rmtree(dest, ignore_errors=True)
+        saved = result_path(folder, stamp)
+        if saved.is_dir():
+            print(f"Copying {dest.relative_to(ROOT)} from {saved}")
+            shutil.copytree(saved, dest)
+            # Mark it as used, so `make ai-teardown` keeps it.
+            os.utime(saved)
+            stamp_file.write_text(stamp)
+            continue
         dest.mkdir(parents=True)
         stock = _download_stock_lock(next(iter(minors.values()))["pyodide"])
         for minor, release in minors.items():
             print(f"Copying shiny {release['shiny']} from {release['release']} into {folder}/")
-            tarball = _download(release["release"])
             with tempfile.TemporaryDirectory() as tmp:
+                # An archive an earlier build kept is used once, then removed.
+                kept = DOWNLOADS / archive_name(release["release"])
+                tarball = kept if kept.exists() else _download(release["release"], Path(tmp))
                 src = _extract_pyodide(tarball, release["release"], Path(tmp))
                 copy_release(src, dest, minor, release, stock)
+        save_result(dest, saved)
         stamp_file.write_text(stamp)
+    remove_archives()
     return 0
 
 

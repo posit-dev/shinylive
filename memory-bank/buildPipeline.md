@@ -9,8 +9,11 @@ description: What `make all`, `make ai-setup`/`ai-teardown` and the shared downl
 
 Every file the build downloads goes into `downloads/` first and is copied from there: the Pyodide
 tarball, the extra Pyodide packages (`downloads/pyodide-packages/`), the R library images
-(`downloads/r-shiny-<version>/`, `downloads/r-shiny-image-<exact>/`), the libsass wheel, and the
-earlier shinylive releases. Downloads go through `scripts/cached_download.sh` (Makefile) or
+(`downloads/r-shiny-<version>/`, `downloads/r-shiny-image-<exact>/`), and the libsass wheel. The
+earlier shinylive releases are the exception: their archives (about 400 MB each) go to a temp
+folder and are deleted, and the finished `pyodide-<version>/` folder is saved instead, in
+`downloads/shiny-releases/<folder>-<key>/`, keyed by a hash of that folder's `python_releases`
+entries and the script's `STAMP_FORMAT`. Downloads go through `scripts/cached_download.sh` (Makefile) or
 `_download_to()` in `scripts/pyodide_packages.py`. Both stop a stalled transfer after 60 seconds
 and retry, write to a temp name and rename when complete (so a killed or parallel build never leaves
 a partial file), and touch a file they reuse.
@@ -18,11 +21,14 @@ a partial file), and touch a file they reuse.
 `make ai-setup` (what Conductor's setup script runs) makes `downloads/` a link to
 `$(SHINYLIVE_USER_CACHE)/build-downloads` (`~/Library/Caches/shinylive/` on macOS, the same folder
 the Python and R shinylive packages keep their assets in; their cleanup only removes
-`shinylive-<version>` folders), then runs `make submodules` and `make all`. So a new worktree
-downloads nothing another worktree already has. `make ai-teardown` (Conductor's archive script)
+`shinylive-<version>` folders). It then checks out the submodules from bare mirrors in
+`$(SHINYLIVE_USER_CACHE)/git-mirrors` (`scripts/submodules_from_mirrors.sh`: only new commits come
+from GitHub, with full history and tags, and `--dissociate` so the checkout does not need the
+mirror), and runs `make all`. So a new worktree downloads nothing another worktree already has. `make ai-teardown` (Conductor's archive script)
 removes the link (never the cache), the worktree's build output, `venv/` and `node_modules/`, and
-deletes shared files untouched for 90 days. CI does not use the link; it caches only
-`downloads/shinylive-*.tar.gz` and `downloads/pyodide-lock-*.json` (`ciAndRelease.md`).
+deletes shared files untouched for 90 days (a saved release folder is removed whole, by the folder's
+time). It never prunes the git mirrors. CI does not use the link; it caches only
+`downloads/shiny-releases` and `downloads/pyodide-lock-*.json` (`ciAndRelease.md`).
 
 ## What `make all` does
 
@@ -60,8 +66,10 @@ bottom:
     `pyodide/pyodide-lock.json`. See `pythonPackageVersions.md`.
 11. `shiny_releases` — `scripts/fetch_shiny_releases.py` copies the Pyodide of each
     `python_releases` entry into `build/shinylive/pyodide-<pyodide>/`, with one
-    `pyodide-lock-shiny-<minor>.json` per release (downloads `shinylive-<version>.tar.gz` into
-    `downloads/` the first time). See `pythonPackageVersions.md`.
+    `pyodide-lock-shiny-<minor>.json` per release. It copies a saved folder from
+    `downloads/shiny-releases/` when one matches `python_releases`; otherwise it downloads each
+    `shinylive-<version>.tar.gz` to a temp folder, builds the folder, and saves it. See
+    `pythonPackageVersions.md`.
 12. `check_shiny_bundle` — `scripts/check_shiny_bundle.py` (run as
     `python3 -m scripts.check_shiny_bundle`, since it imports from `scripts/`) checks the locks and files (and, with
     `R_SHINY_IMAGE_BASE_URL` set, the per-minor images) against `shiny_versions.json`, and fails

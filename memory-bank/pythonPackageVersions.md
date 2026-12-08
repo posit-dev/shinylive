@@ -139,9 +139,10 @@ is the Python (major.minor) of the bundled Pyodide, which `update_shiny_versions
   deleted.
 - For each release it downloads
   `https://github.com/posit-dev/shinylive/releases/download/<tag>/shinylive-<version>.tar.gz`
-  into `downloads/` (once; CI caches `downloads/shinylive-*.tar.gz` and
-  `downloads/pyodide-lock-*.json`), and extracts only
-  `shinylive/pyodide/`.
+  into a temp folder, extracts only `shinylive/pyodide/`, and deletes the archive. The finished
+  folder is saved in `downloads/shiny-releases/`, keyed by `python_releases`, and copied from there
+  by later builds, so the archives are downloaded only when `python_releases` changes (CI caches
+  `downloads/shiny-releases` and `downloads/pyodide-lock-*.json`).
 - It fails if the release's `pyodide-lock.json` has another Pyodide (`info.version`) or shiny than
   the entry says.
 - It downloads stock Pyodide's lock,

@@ -1,6 +1,6 @@
 ---
 title: CI and Release
-description: What each GitHub Actions workflow in .github/workflows/ runs and when, which tests gate the deploys to shinylive.io (from `deploy`) and GitHub Pages (from `main`), how update_shiny.yml moves the R versions weekly and the bundled py-shiny on a manual run, through a pull request, the cache of earlier shinylive release archives, and how a release is cut, its bundle uploaded, and later added to python_releases. Read before changing a workflow, debugging a red check, or making a release.
+description: What each GitHub Actions workflow in .github/workflows/ runs and when, which tests gate the deploys to shinylive.io (from `deploy`) and GitHub Pages (from `main`), how update_shiny.yml moves the R versions weekly and the bundled py-shiny on a manual run, through a pull request, the cache of the earlier releases' finished Pyodide folders, and how a release is cut, its bundle uploaded, and later added to python_releases. Read before changing a workflow, debugging a red check, or making a release.
 ---
 
 # CI and Release
@@ -19,9 +19,11 @@ own copy of shinylive and have no link to `build.yml`, so they can fail without 
 commit on the same PR. `build.yml` has none.
 
 Every workflow that runs `make all` (`build.yml`, `test-apps.yml`, `test-loader.yml`,
-`update_shiny.yml`) first restores an `actions/cache` of `downloads/shinylive-*.tar.gz`, keyed on
-the hash of `shiny_versions.json`. These are the earlier shinylive release archives that
-`make shiny_releases` copies the older Python shiny versions from (`pythonPackageVersions.md`).
+`update_shiny.yml`) first restores an `actions/cache` of `downloads/shiny-releases` (and the stock
+Pyodide locks), keyed on a hash of `python_releases` and of `scripts/fetch_shiny_releases.py`.
+These are the finished `pyodide-<version>/` folders of the older Python shiny versions, which
+`make shiny_releases` copies instead of downloading the release archives again
+(`pythonPackageVersions.md`). There are no restore-keys: a changed list builds from the archives.
 
 ## build.yml
 

@@ -134,9 +134,13 @@ ai-teardown:
 	if [ -L $(DOWNLOAD_DIR) ]; then rm $(DOWNLOAD_DIR); fi
 	rm -rf $(BUILD_DIR) $(DIST_DIR) $(SHINYLIVE_DIR)/py $(SHINYLIVE_DIR)/r \
 	  $(VENV) node_modules
-	# Builds touch the shared files they use, so these went unused.
+	# Builds touch the shared files they use, so these went unused. Saved
+	# shiny release folders are removed whole, by the time on the folder.
 	if [ -d "$(SHARED_DOWNLOAD_DIR)" ]; then \
-	  find "$(SHARED_DOWNLOAD_DIR)" -type f -mtime +$(SHARED_DOWNLOAD_MAX_AGE) -delete; \
+	  find "$(SHARED_DOWNLOAD_DIR)" -type f ! -path "*/shiny-releases/*" \
+	    -mtime +$(SHARED_DOWNLOAD_MAX_AGE) -delete; \
+	  find "$(SHARED_DOWNLOAD_DIR)" -path "*/shiny-releases/*" -prune -type d \
+	    -mtime +$(SHARED_DOWNLOAD_MAX_AGE) -exec rm -rf {} +; \
 	fi
 
 # Make downloads/ a link to the shared cache. Files already downloaded into a
