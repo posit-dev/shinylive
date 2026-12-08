@@ -277,6 +277,17 @@ describe("app stage", () => {
     expect(store.get()).toMatchObject({ stage: "ready", appStage: "app-run" });
   });
 
+  test("setAppStage() with the same step does not notify or reset the count", () => {
+    const store = loadStatusStore("python");
+    store.setAppStage("packages", 1);
+    store.setPackageDownloads({ started: 3, finished: 1 });
+    const onChange = jest.fn();
+    store.subscribe(onChange);
+    store.setAppStage("packages", 1);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(store.get().packages).toEqual({ done: 1, total: 3 });
+  });
+
   test("resetAppProgress() clears the step for the next app start", () => {
     const store = loadStatusStore("python");
     store.setAppStage("app-run", 1);
