@@ -41,13 +41,7 @@ jobs:
           TIP=$(git ls-remote "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" refs/heads/update-shiny-versions | cut -f1)
           echo "UPDATE_BRANCH_TIP=$TIP" >> "$GITHUB_ENV"
 
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.11"
-
-      - name: Upgrade pip
-        run: python -m pip install --upgrade pip
+      - uses: ./.github/actions/setup-python-uv
 
       - name: Check out submodules
         run: make submodules
@@ -57,23 +51,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: make submodules-pull-shiny
 
-      # The Pyodide of each earlier release in shiny_versions.json's
-      # python_releases comes from that release's archive (about 400 MB each).
-      # The key covers only the release tags, so other edits to
-      # shiny_versions.json reuse the cache.
-      - name: Key the shinylive release archive cache
-        id: releases-key
-        run: |
-          echo "key=$(jq -c '[.python_releases[].release] | unique' shiny_versions.json | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache the shinylive release archives
-        uses: actions/cache@v4
-        with:
-          path: |
-            downloads/shinylive-*.tar.gz
-            downloads/pyodide-lock-*.json
-          key: shinylive-releases-${{ steps.releases-key.outputs.key }}
-          restore-keys: shinylive-releases-
+      - uses: ./.github/actions/cache-shiny-releases
 
       # `make all` refreshes shiny in the lock and the Python entries of
       # shiny_versions.json from it.
@@ -83,8 +61,12 @@ jobs:
       - name: Recompute the R versions in shiny_versions.json
         run: python3 scripts/update_shiny_versions.py
 
-      - name: Set up git within GHA
-        uses: actions4git/setup-git@v1
+      # What actions4git/setup-git did, which has no Node 24 release. The
+      # check below on the branch's commits relies on this author.
+      - name: Commit as github-actions[bot]
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       # The branch is rebuilt from main and force-pushed with a lease on the tip
       # recorded above, so the push fails rather than overwrite commits pushed

@@ -9,11 +9,21 @@ Python apps run against the wheels listed in `shinylive_lock.json`, on top of th
 packages. The lockfile is generated from `shinylive_requirements.json` with
 `make update_packages_lock`.
 
-htmltools, shiny, shinywidgets, and faicons are built from the git submodules in `packages/`
-(`make packages`), and their versions are read from each submodule's source by the `Makefile`. So
-the Shiny that examples see is the submodule's commit, not the latest PyPI release. The
-`packages/py-shiny` submodule follows py-shiny `main`, so the bundled shiny is often a dev build
-(for example `1.9.1.dev30`).
+Only shiny is built from a git submodule, `packages/py-shiny` (`make packages`); its version is
+read from the submodule's source by the `Makefile`. So the Shiny that examples see is the
+submodule's commit, not the latest PyPI release. The submodule follows py-shiny `main` on purpose,
+so the bundled shiny is often a dev build (for example `1.9.1.dev30`).
+
+Every other package, htmltools, shinywidgets and faicons included, is a PyPI release pinned to an
+exact version in `shinylive_requirements.json`, with its sha256 in `shinylive_lock.json`. Prefer
+PyPI releases: build a package from a submodule only while you need unreleased code, for example
+to debug or test a fix before its release, and move it back to a PyPI pin once that is released.
+(htmltools, shinywidgets and faicons were submodules until they moved to PyPI pins.) To move a
+pin, edit its `version` and splice the entry from `_get_pypi_package_info(name, version)` into the
+lock. `make update_packages_lock` would also move every `"latest"` entry to its newest PyPI
+release, so use it only when that is wanted.
+`make check-packages` prints each bundled package next to its newest PyPI release and fails when a
+shiny-family package (shiny, htmltools, shinyswatch, shinywidgets, faicons, shinychat) is behind.
 
 That is the one shiny this build bundles, on the Pyodide in the `Makefile`. Each shiny version runs
 on exactly one Pyodide, so older shiny versions are not built here: the site reuses the Pyodide
@@ -34,7 +44,7 @@ app picks a version is in `shinyVersions.md`.
 
 ## `scripts/pyodide_packages.py`
 
-One subcommand per Makefile target. All run inside `venv/` with `requirements-dev.txt`
+One subcommand per Makefile target. All run inside `venv/` (made by `uv venv`, filled by `uv pip install`) with `requirements-dev.txt`
 (`pkginfo`, `requirements-parser`, `packaging`) installed.
 
 - `generate_lockfile` (`make update_packages_lock`) — reads every requirement. Local packages get
@@ -101,7 +111,7 @@ for each one, so check the `make all` output after a Pyodide bump.
 
 The `Makefile` helper `_get_version` greps `^__version__ = ` in `__version.py`, `__init__.py`, or
 `_version.py` of each package and builds file names like
-`shiny-$(SHINY_VERSION)-py3-none-any.whl`. `pip wheel --no-deps` builds them into `packages/`.
+`shiny-$(SHINY_VERSION)-py3-none-any.whl`. `uv build --wheel` builds them into `packages/`.
 Because the rules are keyed on that file name:
 
 - An uninitialized submodule gives an empty version and a broken file name.
@@ -109,8 +119,8 @@ Because the rules are keyed on that file name:
   `make packages`.
 - The lockfile records whatever version the wheel's metadata reports.
 
-`make submodules` also fetches full history and tags for py-shiny and py-shinywidgets, so
-version tooling that reads git tags can work in those checkouts.
+`make submodules` also fetches full history and tags for py-shiny, so version tooling that reads
+git tags can work in that checkout.
 
 ## libsass
 
@@ -139,9 +149,10 @@ is the Python (major.minor) of the bundled Pyodide, which `update_shiny_versions
   deleted.
 - For each release it downloads
   `https://github.com/posit-dev/shinylive/releases/download/<tag>/shinylive-<version>.tar.gz`
-  into `downloads/` (once; CI caches `downloads/shinylive-*.tar.gz` and
-  `downloads/pyodide-lock-*.json`), and extracts only
-  `shinylive/pyodide/`.
+  into a temp folder, extracts only `shinylive/pyodide/`, and deletes the archive. The finished
+  folder is saved in `downloads/shiny-releases/`, keyed by `python_releases`, and copied from there
+  by later builds, so the archives are downloaded only when `python_releases` changes (CI caches
+  `downloads/shiny-releases` and `downloads/pyodide-lock-*.json`).
 - It fails if the release's `pyodide-lock.json` has another Pyodide (`info.version`) or shiny than
   the entry says.
 - It downloads stock Pyodide's lock,

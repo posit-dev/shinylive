@@ -1,12 +1,13 @@
 .PHONY: all dist \
 	packages \
 	update_packages_lock retrieve_packages update_pyodide_lock_json \
-	check_shiny_bundle \
+	check_shiny_bundle check-packages \
 	pyodide_js \
 	pyodide_packages_local \
 	create_typeshed_json \
 	copy_pyright \
-	submodules submodules-pull submodules-pull-shiny submodules-pull-htmltools \
+	submodules submodules-pull submodules-pull-shiny \
+	ai-setup ai-teardown ai-link-downloads \
 	buildjs watch serve \
 	packages \
 	clean-packages clean distclean \
@@ -23,6 +24,22 @@ SHINYLIVE_VERSION = $(shell node -p "require('./package.json').version")
 PYODIDE_VERSION = 314.0.7
 PYODIDE_DIST_FILENAME = pyodide-$(PYODIDE_VERSION).tar.bz2
 DOWNLOAD_DIR = ./downloads
+# The cache that `make ai-setup` links downloads/ to, so every worktree shares
+# one copy of each download. It sits next to the shinylive assets that the
+# Python and R shinylive packages keep in the same user cache folder; their
+# cleanup only removes `shinylive-<version>` folders.
+ifeq ($(shell uname),Darwin)
+SHINYLIVE_USER_CACHE ?= $(HOME)/Library/Caches/shinylive
+else
+SHINYLIVE_USER_CACHE ?= $(or $(XDG_CACHE_HOME),$(HOME)/.cache)/shinylive
+endif
+SHARED_DOWNLOAD_DIR ?= $(SHINYLIVE_USER_CACHE)/build-downloads
+# Bare mirrors of the submodules, which `make ai-setup` checks them out from.
+# `make ai-teardown` never prunes these: deleting old object files would break
+# a mirror.
+SHARED_GIT_MIRROR_DIR ?= $(SHINYLIVE_USER_CACHE)/git-mirrors
+# Days a shared download may go unused before `make ai-teardown` removes it.
+SHARED_DOWNLOAD_MAX_AGE = 90
 R_SHINY_VERSION = 1.13.0.8000
 # Where the per-minor R library images are published, as
 # $(R_SHINY_IMAGE_BASE_URL)/v<exact>/library.data.gz and library.js.metadata.
@@ -45,15 +62,15 @@ SHINYLIVE_DIR = ./_shinylive
 # __version__ in __init__.py, _version.py, or __version.py (hatch-vcs).
 # We use a consistent helper that checks all three locations.
 _get_version = $(shell grep '^__version__ = ' $(1)/__version.py $(1)/__init__.py $(1)/_version.py 2>/dev/null | head -1 | sed -E "s/.*['\"]([^'\"]+)['\"]/\1/")
-HTMLTOOLS_VERSION = $(call _get_version,$(PACKAGE_DIR)/py-htmltools/htmltools)
+#
+# Prefer PyPI releases: list a package as `"source": "pypi"` with an exact
+# version in shinylive_requirements.json. Build a package from a submodule in
+# packages/ only while you need unreleased code, for example to debug or test a
+# fix before its release, and move it back to a PyPI pin once that is released.
+# py-shiny is the exception: the site runs py-shiny `main` on purpose, so it is
+# always built from packages/py-shiny (see memory-bank/pythonPackageVersions.md).
 SHINY_VERSION = $(call _get_version,$(PACKAGE_DIR)/py-shiny/shiny)
-SHINYWIDGETS_VERSION = $(call _get_version,$(PACKAGE_DIR)/py-shinywidgets/shinywidgets)
-FAICONS_VERSION = $(call _get_version,$(PACKAGE_DIR)/py-faicons/faicons)
-
-HTMLTOOLS_WHEEL = htmltools-$(HTMLTOOLS_VERSION)-py3-none-any.whl
 SHINY_WHEEL = shiny-$(SHINY_VERSION)-py3-none-any.whl
-SHINYWIDGETS_WHEEL = shinywidgets-$(SHINYWIDGETS_VERSION)-py3-none-any.whl
-FAICONS_WHEEL = faicons-$(FAICONS_VERSION)-py3-none-any.whl
 
 # libsass is built in gadenbuie/libsass-python
 # NOTE: Update https://github.com/gadenbuie/libsass-python/blob/dev/.github/workflows/pyodide.yml
@@ -62,12 +79,18 @@ LIBSASS_WHEEL=libsass-0.23.0-cp314-abi3-pyemscripten_2026_0_wasm32.whl
 
 VENV = venv
 PYBIN = $(VENV)/bin
+# uv creates the venv, installs into it, and builds the local wheels. It is
+# looked up only when a recipe uses it, so targets that need no Python (such as
+# `make help` or `make test-unit`) still run without it.
+UV = $(or $(shell command -v uv 2>/dev/null),$(error uv is not installed. Install it: https://docs.astral.sh/uv/getting-started/installation/))
+# Install into the venv, as in `$(UV_PIP_INSTALL) -r requirements-dev.txt`.
+UV_PIP_INSTALL = $(UV) pip install --python $(PYBIN)/python
 
 # Any targets that depend on $(VENV) or $(PYBIN) will cause the venv to be
-# created. To use the ven, python scripts should run with the prefix $(PYBIN),
-# as in `$(PYBIN)/pip`.
+# created. To use the venv, python scripts should run with the prefix $(PYBIN),
+# as in `$(PYBIN)/pytest`.
 $(VENV):
-	python3 -m venv $(VENV)
+	$(UV) venv --python python3 $(VENV)
 
 $(PYBIN): $(VENV)
 
@@ -103,18 +126,50 @@ submodules:
 	git submodule init
 	git submodule update --depth=20
 	cd packages/py-shiny && git fetch --tags --unshallow
-	cd packages/py-shinywidgets && git fetch --tags --unshallow
+
+## Set up a worktree for coding agents: shared downloads, submodules, full build
+ai-setup: ai-link-downloads
+	# Like `make submodules`, but from mirrors shared by every worktree.
+	scripts/submodules_from_mirrors.sh "$(SHARED_GIT_MIRROR_DIR)"
+	$(MAKE) all
+
+## Clean up a worktree before it is removed; keeps recently used shared downloads
+ai-teardown:
+	# Remove the link only, never the shared cache it points to.
+	if [ -L $(DOWNLOAD_DIR) ]; then rm $(DOWNLOAD_DIR); fi
+	rm -rf $(BUILD_DIR) $(DIST_DIR) $(SHINYLIVE_DIR)/py $(SHINYLIVE_DIR)/r \
+	  $(VENV) node_modules
+	# Builds touch the shared files they use, so these went unused. Saved
+	# shiny release folders are removed whole, by the time on the folder.
+	# The Pyodide tarball is not touched (every worktree's build/ is compared
+	# with its time), so the one this branch uses is always kept.
+	if [ -d "$(SHARED_DOWNLOAD_DIR)" ]; then \
+	  find "$(SHARED_DOWNLOAD_DIR)" -type f ! -path "*/shiny-releases/*" \
+	    ! -name "$(PYODIDE_DIST_FILENAME)" \
+	    -mtime +$(SHARED_DOWNLOAD_MAX_AGE) -delete; \
+	  find "$(SHARED_DOWNLOAD_DIR)" -path "*/shiny-releases/*" -prune -type d \
+	    -mtime +$(SHARED_DOWNLOAD_MAX_AGE) -exec rm -rf {} +; \
+	fi
+
+# Make downloads/ a link to the shared cache. Files already downloaded into a
+# real downloads/ folder move to the cache first; a file the cache already has
+# is kept from the cache. `cp -n` exits 1 when it skips a file (macOS, and GNU
+# coreutils 9.2+), so its exit status is ignored; these are only downloads.
+ai-link-downloads:
+	mkdir -p "$(SHARED_DOWNLOAD_DIR)"
+	if [ -d $(DOWNLOAD_DIR) ] && [ ! -L $(DOWNLOAD_DIR) ]; then \
+	  { cp -Rn $(DOWNLOAD_DIR)/. "$(SHARED_DOWNLOAD_DIR)/" || true; } && \
+	  rm -rf $(DOWNLOAD_DIR); \
+	fi
+	ln -sfn "$(SHARED_DOWNLOAD_DIR)" $(DOWNLOAD_DIR)
 
 ## Pull latest changes in git submodules
 submodules-pull:
 	git submodule update --recursive --remote
 	cd packages/py-shiny && git fetch --tags
-	cd packages/py-shinywidgets && git fetch --tags
 submodules-pull-shiny:
 	git submodule update --remote packages/py-shiny
 	cd packages/py-shiny && git fetch --tags
-submodules-pull-htmltools:
-	git submodule update --remote packages/py-htmltools
 
 
 ## Build everything _except_ the shinylive.tar.gz distribution file
@@ -143,7 +198,7 @@ all: node_modules \
 # leaves build/ whole. The copy also drops the Pyodide folders of earlier
 # releases (pyodide-<version>/): the assets release carries one py-shiny.
 dist: buildjs $(PYBIN)
-	$(PYBIN)/pip install -r requirements-dev.txt
+	$(UV_PIP_INSTALL) -r requirements-dev.txt
 	mkdir -p $(DIST_DIR)
 	rm -rf shinylive-$(SHINYLIVE_VERSION)
 	cp -LR $(BUILD_DIR) shinylive-$(SHINYLIVE_VERSION)
@@ -169,9 +224,7 @@ $(BUILD_DIR)/shinylive/shiny_version_cases.json: shiny_version_cases.json
 	cp shiny_version_cases.json $(BUILD_DIR)/shinylive/
 
 $(DOWNLOAD_DIR)/$(PYODIDE_DIST_FILENAME):
-	mkdir -p $(DOWNLOAD_DIR)
-	cd $(DOWNLOAD_DIR) && \
-		curl --fail -L -O https://github.com/pyodide/pyodide/releases/download/$(PYODIDE_VERSION)/$(PYODIDE_DIST_FILENAME)
+	scripts/cached_download.sh https://github.com/pyodide/pyodide/releases/download/$(PYODIDE_VERSION)/$(PYODIDE_DIST_FILENAME) $@
 
 $(BUILD_DIR)/shinylive/pyodide: $(DOWNLOAD_DIR)/$(PYODIDE_DIST_FILENAME)
 	mkdir -p $(BUILD_DIR)/shinylive/pyodide
@@ -189,16 +242,24 @@ webr:
 	# after a build without R_SHINY_IMAGE_BASE_URL, or for a minor that has left
 	# shiny_versions.json.
 	rm -rf $(BUILD_DIR)/shinylive/webr/shiny-*
+	# Library images are cached in downloads/ by version and never checked
+	# again. If a release's files are uploaded again under the same tag (as can
+	# happen for a dev version), delete its downloads/r-shiny-*/ folder or bump
+	# R_SHINY_VERSION to get the new files.
 ifeq ($(R_SHINY_IMAGE_BASE_URL),)
-	curl --fail -L https://github.com/r-wasm/shiny/releases/download/v$(R_SHINY_VERSION)/library.data.gz -o $(BUILD_DIR)/shinylive/webr/library.data.gz
-	curl --fail -L https://github.com/r-wasm/shiny/releases/download/v$(R_SHINY_VERSION)/library.js.metadata -o $(BUILD_DIR)/shinylive/webr/library.js.metadata
+	for f in library.data.gz library.js.metadata; do \
+	  scripts/cached_download.sh https://github.com/r-wasm/shiny/releases/download/v$(R_SHINY_VERSION)/$$f $(DOWNLOAD_DIR)/r-shiny-$(R_SHINY_VERSION)/$$f && \
+	  cp $(DOWNLOAD_DIR)/r-shiny-$(R_SHINY_VERSION)/$$f $(BUILD_DIR)/shinylive/webr/$$f || exit 1; \
+	done
 else
 	for minor in $(R_SHINY_MINORS); do \
 	  exact=$$(python3 -c "import json; print(json.load(open('shiny_versions.json'))['r']['$$minor'])"); \
 	  dir=$(BUILD_DIR)/shinylive/webr/shiny-$$minor; \
 	  mkdir -p $$dir; \
-	  curl --fail -L $(R_SHINY_IMAGE_BASE_URL)/v$$exact/library.data.gz -o $$dir/library.data.gz || exit 1; \
-	  curl --fail -L $(R_SHINY_IMAGE_BASE_URL)/v$$exact/library.js.metadata -o $$dir/library.js.metadata || exit 1; \
+	  for f in library.data.gz library.js.metadata; do \
+	    scripts/cached_download.sh $(R_SHINY_IMAGE_BASE_URL)/v$$exact/$$f $(DOWNLOAD_DIR)/r-shiny-image-$$exact/$$f && \
+	    cp $(DOWNLOAD_DIR)/r-shiny-image-$$exact/$$f $$dir/$$f || exit 1; \
+	  done; \
 	done
 	cp $(BUILD_DIR)/shinylive/webr/shiny-$(R_SHINY_NEWEST_MINOR)/library.data.gz $(BUILD_DIR)/shinylive/webr/library.data.gz
 	cp $(BUILD_DIR)/shinylive/webr/shiny-$(R_SHINY_NEWEST_MINOR)/library.js.metadata $(BUILD_DIR)/shinylive/webr/library.js.metadata
@@ -218,35 +279,14 @@ pyodide_js:
 	cp $(BUILD_DIR)/shinylive/pyodide/ffi.d.ts src/pyodide/
 
 ## Copy local package wheels to the pyodide directory
-pyodide_packages_local: $(BUILD_DIR)/shinylive/pyodide/$(HTMLTOOLS_WHEEL) \
-	$(BUILD_DIR)/shinylive/pyodide/$(SHINY_WHEEL) \
-	$(BUILD_DIR)/shinylive/pyodide/$(SHINYWIDGETS_WHEEL) \
-	$(BUILD_DIR)/shinylive/pyodide/$(FAICONS_WHEEL) \
+pyodide_packages_local: $(BUILD_DIR)/shinylive/pyodide/$(SHINY_WHEEL) \
 	$(BUILD_DIR)/shinylive/pyodide/$(LIBSASS_WHEEL)
-
-$(BUILD_DIR)/shinylive/pyodide/$(HTMLTOOLS_WHEEL): $(PACKAGE_DIR)/$(HTMLTOOLS_WHEEL)
-	mkdir -p $(BUILD_DIR)/shinylive/pyodide
-	# Remove any old copies of htmltools
-	rm -f $(BUILD_DIR)/shinylive/pyodide/htmltools*.whl
-	cp $(PACKAGE_DIR)/$(HTMLTOOLS_WHEEL) $(BUILD_DIR)/shinylive/pyodide/$(HTMLTOOLS_WHEEL)
 
 $(BUILD_DIR)/shinylive/pyodide/$(SHINY_WHEEL): $(PACKAGE_DIR)/$(SHINY_WHEEL)
 	mkdir -p $(BUILD_DIR)/shinylive/pyodide
 	# Remove any old copies of shiny
 	rm -f $(BUILD_DIR)/shinylive/pyodide/shiny*.whl
 	cp $(PACKAGE_DIR)/$(SHINY_WHEEL) $(BUILD_DIR)/shinylive/pyodide/$(SHINY_WHEEL)
-
-$(BUILD_DIR)/shinylive/pyodide/$(SHINYWIDGETS_WHEEL): $(PACKAGE_DIR)/$(SHINYWIDGETS_WHEEL)
-	mkdir -p $(BUILD_DIR)/shinylive/pyodide
-	# Remove any old copies of shinywidgets
-	rm -f $(BUILD_DIR)/shinylive/pyodide/shinywidgets*.whl
-	cp $(PACKAGE_DIR)/$(SHINYWIDGETS_WHEEL) $(BUILD_DIR)/shinylive/pyodide/$(SHINYWIDGETS_WHEEL)
-
-$(BUILD_DIR)/shinylive/pyodide/$(FAICONS_WHEEL): $(PACKAGE_DIR)/$(FAICONS_WHEEL)
-	mkdir -p $(BUILD_DIR)/shinylive/pyodide
-	# Remove any old copies of faicons
-	rm -f $(BUILD_DIR)/shinylive/pyodide/faicons*.whl
-	cp $(PACKAGE_DIR)/$(FAICONS_WHEEL) $(BUILD_DIR)/shinylive/pyodide/$(FAICONS_WHEEL)
 
 $(BUILD_DIR)/shinylive/pyodide/$(LIBSASS_WHEEL): $(PACKAGE_DIR)/$(LIBSASS_WHEEL)
 	mkdir -p $(BUILD_DIR)/shinylive/pyodide
@@ -305,7 +345,7 @@ serve-r:
 # (the Python language server). This keeps the site under the GitHub Pages
 # 1 GB limit.
 _shinylive: $(PYBIN)
-	$(PYBIN)/pip install -r requirements-dev.txt
+	$(UV_PIP_INSTALL) -r requirements-dev.txt
 	# Start from empty directories, so no file from an earlier build (such as
 	# a per-minor R image that has since been removed from the build) stays.
 	rm -rf $(SHINYLIVE_DIR)/py $(SHINYLIVE_DIR)/r
@@ -317,84 +357,53 @@ _shinylive: $(PYBIN)
 	cp -Lr $(SITE_DIR)/. $(SHINYLIVE_DIR)/r
 	rm -rf $(SHINYLIVE_DIR)/r/shinylive/pyodide $(SHINYLIVE_DIR)/r/shinylive/pyodide-[0-9]* $(SHINYLIVE_DIR)/r/shinylive/pyright
 
-# Build htmltools, shiny, and shinywidgets. This target must be run manually after
-# updating the package submodules; it will not run automatically with `make all`
-# because I'm not sure how to set up the dependencies reliably.
-## Build htmltools, shiny, and shinywidgets wheels
+# Build the shiny wheel. This target must be run manually after updating the
+# py-shiny submodule; it will not run automatically with `make all` because I'm
+# not sure how to set up the dependencies reliably.
+## Build the shiny wheel from the py-shiny submodule
 packages: clean-packages \
-	package-htmltools \
-	package-shiny \
-	package-shinywidgets \
-	package-faicons
+	package-shiny
 
-
-package-htmltools: $(PACKAGE_DIR)/$(HTMLTOOLS_WHEEL)
 
 package-shiny: $(PACKAGE_DIR)/$(SHINY_WHEEL)
 
-package-shinywidgets: $(PACKAGE_DIR)/$(SHINYWIDGETS_WHEEL)
 
-package-faicons: $(PACKAGE_DIR)/$(FAICONS_WHEEL)
-
-
-$(PACKAGE_DIR)/$(HTMLTOOLS_WHEEL): $(PYBIN) $(PACKAGE_DIR)/py-htmltools
-	# Remove any old copies of the package
-	rm -f $(PACKAGE_DIR)/htmltools*.whl
-	. $(PYBIN)/activate && cd $(PACKAGE_DIR)/py-htmltools && pip wheel --no-deps -w ../  .
 
 $(PACKAGE_DIR)/$(SHINY_WHEEL): $(PYBIN) $(PACKAGE_DIR)/py-shiny
 	# Remove any old copies of the package
 	rm -f $(PACKAGE_DIR)/shiny*.whl
-	. $(PYBIN)/activate && cd $(PACKAGE_DIR)/py-shiny && pip wheel --no-deps -w ../ .
-
-$(PACKAGE_DIR)/$(SHINYWIDGETS_WHEEL): $(PYBIN) $(PACKAGE_DIR)/py-shinywidgets
-	# Remove any old copies of the package
-	rm -f $(PACKAGE_DIR)/shinywidgets*.whl
-	# Drop the local version part (`+g<sha>`), as py-shiny does. The version is in
-	# the wheel's file name, Pyodide fetches the wheel with a raw `+` in the URL,
-	# and shinylive.io is served from S3, which reads a raw `+` in a path as a
-	# space, so the wheel would not be found. Computing the version first, with
-	# `&&`, stops the build if it fails instead of quietly building a wheel with
-	# the `+`.
-	$(PYBIN)/pip install -r requirements-dev.txt
-	. $(PYBIN)/activate && cd $(PACKAGE_DIR)/py-shinywidgets && \
-		version="$$(python -c "from setuptools_scm import get_version; print(get_version(version_scheme='no-guess-dev', local_scheme='no-local-version', git_describe_command=\"git describe --dirty --tags --long --match 'v*'\"))")" && \
-		SETUPTOOLS_SCM_PRETEND_VERSION="$$version" pip wheel --no-deps -w ../ .
-
-$(PACKAGE_DIR)/$(FAICONS_WHEEL): $(PYBIN) $(PACKAGE_DIR)/py-faicons
-	# Remove any old copies of the package
-	rm -f $(PACKAGE_DIR)/faicons*.whl
-	. $(PYBIN)/activate && cd $(PACKAGE_DIR)/py-faicons && pip wheel --no-deps -w ../ .
+	. $(PYBIN)/activate && cd $(PACKAGE_DIR)/py-shiny && $(UV) build --wheel --out-dir .. .
 
 $(PACKAGE_DIR)/$(LIBSASS_WHEEL): $(PYBIN)
 	rm -f $(PACKAGE_DIR)/libsass*.whl
-	curl --fail -L https://pkg.garrickadenbuie.com/libsass-python/$(LIBSASS_WHEEL) -o $(PACKAGE_DIR)/$(LIBSASS_WHEEL)
+	scripts/cached_download.sh https://pkg.garrickadenbuie.com/libsass-python/$(LIBSASS_WHEEL) $(DOWNLOAD_DIR)/$(LIBSASS_WHEEL)
+	cp $(DOWNLOAD_DIR)/$(LIBSASS_WHEEL) $(PACKAGE_DIR)/$(LIBSASS_WHEEL)
 
 # The lock file reads the local wheels from $(PACKAGE_DIR), and expects exactly one
 # wheel per package there. Building them first clears out older copies.
-LOCAL_WHEELS = $(PACKAGE_DIR)/$(HTMLTOOLS_WHEEL) $(PACKAGE_DIR)/$(SHINY_WHEEL) \
-	$(PACKAGE_DIR)/$(SHINYWIDGETS_WHEEL) $(PACKAGE_DIR)/$(FAICONS_WHEEL) \
-	$(PACKAGE_DIR)/$(LIBSASS_WHEEL)
+LOCAL_WHEELS = $(PACKAGE_DIR)/$(SHINY_WHEEL) $(PACKAGE_DIR)/$(LIBSASS_WHEEL)
 
 ## Update the shinylive_lock.json file, based on shinylive_requirements.json
 update_packages_lock: $(PYBIN) $(BUILD_DIR)/shinylive/pyodide $(LOCAL_WHEELS)
-	$(PYBIN)/pip install -r requirements-dev.txt
+	$(UV_PIP_INSTALL) -r requirements-dev.txt
 	. $(PYBIN)/activate && scripts/pyodide_packages.py generate_lockfile
 
 ## Update the shinylive_lock.json file, but with local packages only
 update_packages_lock_local: $(PYBIN) $(BUILD_DIR)/shinylive/pyodide $(LOCAL_WHEELS)
-	$(PYBIN)/pip install -r requirements-dev.txt
+	$(UV_PIP_INSTALL) -r requirements-dev.txt
 	. $(PYBIN)/activate && scripts/pyodide_packages.py update_lockfile_local
 
 ## Download packages in shinylive_lock.json from PyPI
 retrieve_packages: $(PYBIN) $(BUILD_DIR)/shinylive/pyodide \
-		$(BUILD_DIR)/shinylive/pyodide/$(HTMLTOOLS_WHEEL) \
-		$(BUILD_DIR)/shinylive/pyodide/$(SHINY_WHEEL) \
-		$(BUILD_DIR)/shinylive/pyodide/$(SHINYWIDGETS_WHEEL) \
-		$(BUILD_DIR)/shinylive/pyodide/$(FAICONS_WHEEL)
-	$(PYBIN)/pip install -r requirements-dev.txt
+		$(BUILD_DIR)/shinylive/pyodide/$(SHINY_WHEEL)
+	$(UV_PIP_INSTALL) -r requirements-dev.txt
 	mkdir -p $(BUILD_DIR)/shinylive/pyodide
 	. $(PYBIN)/activate && scripts/pyodide_packages.py retrieve_packages
+
+## Compare the bundled packages with PyPI; fails if a shiny-family package is behind
+check-packages: $(PYBIN)
+	$(UV_PIP_INSTALL) -r requirements-dev.txt
+	. $(PYBIN)/activate && scripts/pyodide_packages.py check_packages
 
 ## Update pyodide/pyodide-lock.json to include packages in shinylive_lock.json
 # Needs the wheels on disk: it checks that every file it lists is there.
@@ -464,7 +473,7 @@ test-unit: node_modules
 
 ## Run the tests for the Python build scripts in scripts/; needs no build
 test-scripts: $(PYBIN)
-	$(PYBIN)/pip install -r requirements-dev.txt "pytest>=8.0" "pytest-timeout>=2.3"
+	$(UV_PIP_INSTALL) -r requirements-dev.txt "pytest>=8.0" "pytest-timeout>=2.3"
 	# Drop pytest.ini's addopts: they are for the browser tests (xdist, Playwright).
 	$(PYBIN)/pytest -o addopts="" scripts/
 
@@ -479,8 +488,8 @@ test-unit-coverage: node_modules
 # The `##` line has to sit directly above the target for `make help` to find it.
 ## Install the Python dependencies for the tests in tests/
 test-deps: $(PYBIN) $(PACKAGE_DIR)/py-shiny
-	$(PYBIN)/pip install -r requirements-test.txt
-	$(PYBIN)/pip install $(PACKAGE_DIR)/py-shiny
+	$(UV_PIP_INSTALL) -r requirements-test.txt
+	$(UV_PIP_INSTALL) $(PACKAGE_DIR)/py-shiny
 	$(PYBIN)/playwright install --with-deps chromium
 
 # Arguments shared by the example app test targets. Set EXAMPLES_ENGINE (`py` or

@@ -51,10 +51,7 @@ jobs:
 
       # unittest suites for the build scripts in scripts/ (lock writing, the
       # bundle check, the shiny version update).
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.11"
+      - uses: ./.github/actions/setup-python-uv
 
       - name: Run build script tests
         run: make test-scripts
@@ -119,32 +116,13 @@ jobs:
 
       - uses: ./.github/actions/prefer-ubuntu-mirrors
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.11"
-
-      - name: Upgrade pip
-        run: python -m pip install --upgrade pip
+      - uses: ./.github/actions/setup-python-uv
 
       - name: Check out submodules
         run: |
           make submodules
 
-      # Same cache as in the `build` job below.
-      - name: Key the shinylive release archive cache
-        id: releases-key
-        run: |
-          echo "key=$(jq -c '[.python_releases[].release] | unique' shiny_versions.json | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache the shinylive release archives
-        uses: actions/cache@v4
-        with:
-          path: |
-            downloads/shinylive-*.tar.gz
-            downloads/pyodide-lock-*.json
-          key: shinylive-releases-${{ steps.releases-key.outputs.key }}
-          restore-keys: shinylive-releases-
+      - uses: ./.github/actions/cache-shiny-releases
 
       # The same tag manager ID as the deployed build, so the tests meet the
       # analytics loader the deployed pages carry (see `block_analytics`).
@@ -188,35 +166,15 @@ jobs:
 
       - uses: ./.github/actions/prefer-ubuntu-mirrors
 
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
+      - uses: ./.github/actions/setup-python-uv
         with:
           python-version: ${{ matrix.python-version }}
-
-      - name: Upgrade pip
-        run: python -m pip install --upgrade pip
 
       - name: Check out submodules
         run: |
           make submodules
 
-      # The Pyodide of each earlier release in shiny_versions.json's
-      # python_releases comes from that release's archive (about 400 MB each).
-      # The key covers only the release tags, so other edits to
-      # shiny_versions.json reuse the cache.
-      - name: Key the shinylive release archive cache
-        id: releases-key
-        run: |
-          echo "key=$(jq -c '[.python_releases[].release] | unique' shiny_versions.json | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache the shinylive release archives
-        uses: actions/cache@v4
-        with:
-          path: |
-            downloads/shinylive-*.tar.gz
-            downloads/pyodide-lock-*.json
-          key: shinylive-releases-${{ steps.releases-key.outputs.key }}
-          restore-keys: shinylive-releases-
+      - uses: ./.github/actions/cache-shiny-releases
 
       - name: Build shinylive
         env:
@@ -229,7 +187,7 @@ jobs:
       # =====================================================
       - name: Configure AWS Credentials
         if: github.ref == 'refs/heads/deploy'
-        uses: aws-actions/configure-aws-credentials@v5
+        uses: aws-actions/configure-aws-credentials@v6
         env:
           AWS_ACCOUNT_ID: "341745101194"
           AWS_REGION: us-east-1
@@ -243,7 +201,9 @@ jobs:
         env:
           AWS_CLOUDFRONT_DISTRIBUTION_ID: "E2SN9UWE8YY9EG"
         run: |
-          pip install awscli
+          uv tool install awscli
+          tool_bin=$(uv tool dir --bin)
+          export PATH="$tool_bin:$PATH"
           gzip -k _shinylive/r/shinylive/webr/R.wasm
           aws s3 sync _shinylive s3://shinylive.io --delete
           aws s3 cp --exclude "*" --include "*.data" --include "*.so" --recursive --content-type="application/wasm" --metadata-directive="REPLACE" s3://shinylive.io/r/shinylive/webr/ s3://shinylive.io/r/shinylive/webr/

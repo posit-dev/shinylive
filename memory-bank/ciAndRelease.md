@@ -1,6 +1,6 @@
 ---
 title: CI and Release
-description: What each GitHub Actions workflow in .github/workflows/ runs and when, which tests gate the deploys to shinylive.io (from `deploy`) and GitHub Pages (from `main`), how update_shiny.yml moves the R versions weekly and the bundled py-shiny on a manual run, through a pull request, the cache of earlier shinylive release archives, and how a release is cut, its bundle uploaded, and later added to python_releases. Read before changing a workflow, debugging a red check, or making a release.
+description: What each GitHub Actions workflow in .github/workflows/ runs and when, which tests gate the deploys to shinylive.io (from `deploy`) and GitHub Pages (from `main`), how update_shiny.yml moves the R versions weekly and the bundled py-shiny on a manual run, through a pull request, the cache of the earlier releases' finished Pyodide folders, and how a release is cut, its bundle uploaded, and later added to python_releases. Read before changing a workflow, debugging a red check, or making a release.
 ---
 
 # CI and Release
@@ -19,9 +19,11 @@ own copy of shinylive and have no link to `build.yml`, so they can fail without 
 commit on the same PR. `build.yml` has none.
 
 Every workflow that runs `make all` (`build.yml`, `test-apps.yml`, `test-loader.yml`,
-`update_shiny.yml`) first restores an `actions/cache` of `downloads/shinylive-*.tar.gz`, keyed on
-the hash of `shiny_versions.json`. These are the earlier shinylive release archives that
-`make shiny_releases` copies the older Python shiny versions from (`pythonPackageVersions.md`).
+`update_shiny.yml`) first restores an `actions/cache` of `downloads/shiny-releases` (and the stock
+Pyodide locks), keyed on a hash of `python_releases` and of `scripts/fetch_shiny_releases.py`.
+These are the finished `pyodide-<version>/` folders of the older Python shiny versions, which
+`make shiny_releases` copies instead of downloading the release archives again
+(`pythonPackageVersions.md`). There are no restore-keys: a changed list builds from the archives.
 
 ## build.yml
 
@@ -32,14 +34,6 @@ Four jobs: `test-unit` and the `test-site` matrix run side by side; `build` wait
 `npm run test:unit` (jest), and, on Python 3.11, `make test-scripts` (pytest over the tests for
 the build scripts in `scripts/`). A failure here stops the deploy.
 
-**`test-site`** is a matrix of `shard: [1, 2, 3]` with `fail-fast: false`. Each job runs
-`make submodules`, `make all` (with `GOOGLE_TAG_MANAGER_ID` set, as for the deployed build), then
-`make test-site` with `SITE_SHARD=<n>/3`, which the Makefile turns into `--shard=<n>/3` (the same
-`_ShardPlugin` as the example suite). So a broken editor, URL loading, static export, or shiny
-version selection (`tests/test_site_shiny_version.py`) stops the deploy. The site tests boot an
-engine each and run one at a time, so in one job they took about nine minutes; a second
-`make all` per shard costs about two. Reports upload as `test-site-report-<n>` even on failure.
-
 Coverage is reported, never enforced. The env var `REPORT_COVERAGE` is true only for a
 `pull_request` event from a branch in this repo (a fork PR gets a read-only token, so the steps are
 skipped instead of failing). When true:
@@ -49,6 +43,14 @@ skipped instead of failing). When true:
 2. the report is written to the run summary;
 3. `marocchino/sticky-pull-request-comment` (pinned by SHA) posts it as one PR comment with header
    `jest-coverage-report`, updated in place on each push.
+
+**`test-site`** is a matrix of `shard: [1, 2, 3]` with `fail-fast: false`. Each job runs
+`make submodules`, `make all` (with `GOOGLE_TAG_MANAGER_ID` set, as for the deployed build), then
+`make test-site` with `SITE_SHARD=<n>/3`, which the Makefile turns into `--shard=<n>/3` (the same
+`_ShardPlugin` as the example suite). So a broken editor, URL loading, static export, or shiny
+version selection (`tests/test_site_shiny_version.py`) stops the deploy. The site tests boot an
+engine each and run one at a time, so in one job they took about nine minutes; a second
+`make all` per shard costs about two. Reports upload as `test-site-report-<n>` even on failure.
 
 **`build`** (Python 3.11) does not run on `pull_request` events: a PR deploys nothing, and the
 `test-site` jobs have already run `make all`. Otherwise it runs `make submodules` and `make all`
@@ -128,7 +130,8 @@ attached to a GitHub release (what is in it: `quartoAndExport.md`).
 A release PR is titled `release: vX.Y.Z` (for example
 [posit-dev/shinylive#253](https://github.com/posit-dev/shinylive/issues/253) for v0.10.16). It
 always bumps `"version"` in `package.json` and the matching lines in `package-lock.json`. Some
-also move the shinywidgets or faicons submodules, regenerate `shinylive_lock.json`, or update
+also move PyPI pins in `shinylive_requirements.json` and `shinylive_lock.json` (run
+`make check-packages` to see which are behind), or update
 examples and tests for a new Shiny version (for example
 [posit-dev/shinylive#249](https://github.com/posit-dev/shinylive/issues/249)). The bundled py-shiny
 moves through `update_shiny.yml` PRs. There is no changelog file.
