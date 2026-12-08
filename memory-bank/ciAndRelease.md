@@ -27,11 +27,12 @@ These are the finished `pyodide-<version>/` folders of the older Python shiny ve
 
 ## build.yml
 
-Three jobs, in order: `test-unit` → `build` → `deploy-gh-pages`.
+Four jobs: `test-unit` and the `test-site` matrix run side by side; `build` waits for both, then
+`deploy-gh-pages` waits for `build`.
 
 **`test-unit`** needs no build. It runs `npm ci`, `npm run type-check` (`tsc --noEmit`), lint, the
 format check, on Python 3.11, `make test-scripts` (pytest over the tests for the build scripts in `scripts/`),
-then `npm run test:unit:coverage` (jest with coverage). A failure here stops everything after it.
+then `npm run test:unit:coverage` (jest with coverage). A failure here stops the deploy.
 
 Coverage is enforced per file. `coverageThreshold` in `jest.config.js` uses a glob key, so jest
 checks each loaded file on its own against 85% for statements, branches, functions, and lines, and
@@ -45,12 +46,18 @@ the coverage step fails if any file is below. Then, even after a failure:
    posts the report as one PR comment when it is non-empty, and deletes that comment when it is
    empty. A PR that meets the threshold has no coverage comment.
 
-**`build`** (Python 3.11) runs `make submodules`, `make all` (with `GOOGLE_TAG_MANAGER_ID` set), then
-`make test-site`. The site tests run here, before the deploy steps, so a broken editor, URL loading,
-static export, or shiny version selection (`tests/test_site_shiny_version.py`) stops the deploy.
-`make all` here leaves `R_SHINY_IMAGE_BASE_URL` empty, so the deployed R site has one shiny
-version. Test results upload as the `test-site-report` artifact even on
-failure. Then, depending on the ref and event:
+**`test-site`** is a matrix of `shard: [1, 2, 3, 4]` with `fail-fast: false`. Each job runs
+`make submodules`, `make all` (with `GOOGLE_TAG_MANAGER_ID` set, as for the deployed build), then
+`make test-site` with `SITE_SHARD=<n>/4`, which the Makefile turns into `--shard=<n>/4` (the same
+`_ShardPlugin` as the example suite). So a broken editor, URL loading, static export, or shiny
+version selection (`tests/test_site_shiny_version.py`) stops the deploy. The site tests boot an
+engine each and run one at a time, so in one job they took about nine minutes; a second
+`make all` per shard costs about two. Reports upload as `test-site-report-<n>` even on failure.
+
+**`build`** (Python 3.11) does not run on `pull_request` events: a PR deploys nothing, and the
+`test-site` jobs have already run `make all`. Otherwise it runs `make submodules` and `make all`
+(with `GOOGLE_TAG_MANAGER_ID` set). `make all` here leaves `R_SHINY_IMAGE_BASE_URL` empty, so the
+deployed R site has one shiny version. Then, depending on the ref and event:
 
 - **`refs/heads/deploy` → shinylive.io.** Assumes the AWS role `ShinyliveDeploy`, gzips
   `_shinylive/r/shinylive/webr/R.wasm`, runs `aws s3 sync _shinylive s3://shinylive.io --delete`,
@@ -63,7 +70,10 @@ failure. Then, depending on the ref and event:
 **`deploy-gh-pages`** runs only on `refs/heads/main`, after `build`, and publishes the artifact with
 `actions/deploy-pages` (environment `github-pages`, so posit-dev.github.io/shinylive).
 
-PRs run `test-unit` and `build` (including `make test-site`) but none of the deploy steps.
+PRs run `test-unit` and `test-site`; `build` shows as skipped, and `pr-done.yml` counts a skipped
+check as passing. `pr-done` waits 60 s for the other check runs to appear, then polls every 20 s.
+A job with `needs:` gets its check run only when its dependencies end, so `pr-done` can pass
+without seeing it; that is safe only while no such job runs on PRs.
 
 ## test-apps.yml
 
@@ -136,7 +146,7 @@ past the py-shiny a release carries, add the release to `python_releases` in
 shiny version (`pythonPackageVersions.md`).
 
 After the PR merges, publishing a GitHub release runs `build.yml` with `event_name == 'release'`. In
-the `build` job, after `make all` and `make test-site`:
+the `build` job, which runs after the `test-site` jobs pass and then runs `make all`:
 
 1. **Check that version number matches release tag**: `github.ref` must equal
    `refs/tags/v<package.json version>`, so tag `v0.10.16` needs `"version": "0.10.16"`. A mismatch

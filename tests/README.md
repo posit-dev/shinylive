@@ -46,8 +46,9 @@ make test-site              # the site and export suites
 ```
 
 `EXAMPLES_ENGINE=py|r` and `EXAMPLES_SHARD=1/3` run part of the example suite; CI
-splits it both ways, in `test-apps.yml`. The site tests are one job, in
-`build.yml`, next to the build they test.
+splits it both ways, in `test-apps.yml`. `SITE_SHARD=1/3` does the same for the
+site tests, which CI splits into four `test-site` jobs in `build.yml`; the
+deploy waits for all four.
 
 ## Static exports without the Python package
 
@@ -157,8 +158,7 @@ loader"`, `make test-loader` runs `-m loader`. Between them they cover every
 
 They are split because nearly every one of them boots a real engine, which makes
 them cost about as much as all the other site tests together. `make test-site`
-runs inside the job that deploys; `make test-loader` gets a job of its own that
-does not gate the deploy.
+gates the deploy; `make test-loader` gets a job of its own that does not.
 
 ## Watching a loader test by hand
 
