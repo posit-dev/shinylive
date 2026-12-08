@@ -13,6 +13,7 @@ Setup (once): `make submodules`, then `make all` (downloads Pyodide and webR, bu
 - `make type-check` — `tsc --noEmit` over everything, including tests (swc does not check types)
 - `make test-unit` — jest unit tests (`src/**/*.test.ts` and `.test.tsx`); no build or Python needed
 - `npx jest src/utils.test.ts` / `npx jest -t "name"` — one test file / test name
+- `make test-unit-coverage` — jest with coverage. Keep it at 100% for statements, branches, functions, and lines (see Unit test coverage below)
 - `make test-scripts` — pytest tests for the Python build scripts in `scripts/`; no build needed
 - `make test-deps` — once, installs pytest deps, Shiny from the `packages/py-shiny` submodule (the bundled shiny), and chromium
 - `make test-examples`, `make test-examples-intent`, `make test-site`, `make test-loader` — browser tests; need `make all` first
@@ -35,6 +36,16 @@ Formatting is Prettier with `prettier-plugin-organize-imports`; ESLint config is
 **Python packages.** Each shiny version runs on exactly one Pyodide. The build bundles one py-shiny, built from the `packages/py-shiny` submodule (py-shiny `main`, so often a dev build such as `1.9.1.dev30`), on the Pyodide in the `Makefile`, with the wheels pinned in `shinylive_lock.json` (htmltools, shiny, shinywidgets, faicons come from the `packages/` submodules). Older shiny versions keep the Pyodide and packages of the shinylive release that shipped them: `python_releases` in `shiny_versions.json` lists them, and `make shiny_releases` copies each release's Pyodide into `build/shinylive/pyodide-<version>/` for the site only; `make dist`, and so exports and Quarto, carry just the bundled shiny. The deployed site (`_shinylive/`, both `py/` and `r/`) must stay under the GitHub Pages 1 GB limit, so do not add large files to the site; for this reason the stock Pyodide packages of earlier releases load from the Pyodide CDN (jsDelivr) instead of being copied, so older shiny versions need cdn.jsdelivr.net at runtime; the bundled shiny does not. Examples have no pin, so they run the bundled shiny. Check its version in `shinylive_lock.json` before using a newer Shiny API in an example. See `memory-bank/pythonPackageVersions.md`. R apps choose a shiny version only in a build made with `R_SHINY_IMAGE_BASE_URL` set; by default R has one library image.
 
 **Browser tests.** `tests/` is pytest + Playwright against the built `_shinylive/` over a static server. It does not depend on the Python `shinylive` package, which would be a circular dependency; `tests/export_app.py` assembles static exports from `build/` instead. Every test needs the `examples` or `site` marker. See `tests/README.md` before adding tests.
+
+## Unit test coverage
+
+The jest suite covers every line and branch of the modules it imports. Keep it that way:
+
+- When you add or change a module that has unit tests, or add a new pure-logic module, add tests until `make test-unit-coverage` shows 100% in every column. Check the "Uncovered Line #s" column, not just the totals; one missed branch reads as 99.6%.
+- Cover each side of every `?:`, `??`, `?.`, early `return`, and `catch`. In jest, `new Request(url)`, `new Response(null)`, and a rejecting fake fetch reach most of the odd input shapes.
+- If a branch truly can't be reached (a defensive check the types rule out), mark it with a `/* v8 ignore next */` block comment (not `//`, not `istanbul`) and a comment saying why; see the Coverage section of `README.md`. Do not use it to skip code that is just awkward to test.
+- The figure is over the files the tests load, not all of `src/` (see `jest.config.js`). React components, hooks, engine proxies, and the service worker are tested by the browser suites in `tests/` instead. Pull logic out of them into a plain module when you want it unit tested.
+- CI fails, and comments on the PR, when any file is below the per-file floor of 85% (`coverageThreshold` in `jest.config.js`; the comment comes from `testing-helpers/coverage-below.js`). Passing the floor is not the goal. Run `make test-unit-coverage` yourself and get to 100% before you open a PR.
 
 ## Memory bank
 

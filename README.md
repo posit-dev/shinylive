@@ -129,7 +129,7 @@ make test-unit-coverage
 
 The run prints a note under the table saying what the figures cover, because the number on its own is easy to misread -- see below.
 
-On a pull request, CI posts the same report as a comment, with a per-file comparison against the base branch and annotations on uncovered lines you touched. It is a signal, not a gate: there is no threshold, and a drop will not fail the build.
+Each file the tests load must reach 85% on its own for statements, branches, functions, and lines (`coverageThreshold` in `jest.config.js`). Below that, the run fails, locally and in CI. On a pull request, CI then posts a comment listing the files and metrics below the threshold, and deletes it once they are fixed. When every file meets the threshold there is no comment. 85% is the floor; the aim is still 100% (see `AGENTS.md`).
 
 To exclude a line that can't be reached -- a defensive branch the types rule out, say -- mark it in the source:
 
@@ -142,7 +142,7 @@ if (thisCannotHappen) {
 
 Note the dialect. Coverage runs through v8, so it honours c8's `/* c8 ignore next */` and `/* v8 ignore next */` (plus `start`/`stop` to bracket a region), and _not_ istanbul's `/* istanbul ignore next */`, which is silently ignored. It has to be a `/* */` block comment; `//` does not work.
 
-Read the number for its direction, not its size. Coverage is collected only for the files the tests load, so the total moves as files enter and leave the suite -- the per-file deltas are the reliable part. It also says nothing about the roughly 85% of `src/` that is React, the editor and the engine proxies, which the app tests below cover instead.
+Coverage is collected only for the files the tests load, so the total moves as files enter and leave the suite. That is why the threshold applies to each file, not the total. It also says nothing about the roughly 85% of `src/` that is React, the editor and the engine proxies, which the app tests below cover instead.
 
 ### App tests (pytest driving Playwright)
 
