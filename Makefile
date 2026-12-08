@@ -34,6 +34,10 @@ else
 SHINYLIVE_USER_CACHE ?= $(or $(XDG_CACHE_HOME),$(HOME)/.cache)/shinylive
 endif
 SHARED_DOWNLOAD_DIR ?= $(SHINYLIVE_USER_CACHE)/build-downloads
+# Bare mirrors of the submodules, which `make ai-setup` checks them out from.
+# `make ai-teardown` never prunes these: deleting old object files would break
+# a mirror.
+SHARED_GIT_MIRROR_DIR ?= $(SHINYLIVE_USER_CACHE)/git-mirrors
 # Days a shared download may go unused before `make ai-teardown` removes it.
 SHARED_DOWNLOAD_MAX_AGE = 90
 R_SHINY_VERSION = 1.13.0.8000
@@ -121,7 +125,8 @@ submodules:
 
 ## Set up a worktree for coding agents: shared downloads, submodules, full build
 ai-setup: ai-link-downloads
-	$(MAKE) submodules
+	# Like `make submodules`, but from mirrors shared by every worktree.
+	scripts/submodules_from_mirrors.sh "$(SHARED_GIT_MIRROR_DIR)"
 	$(MAKE) all
 
 ## Clean up a worktree before it is removed; keeps recently used shared downloads

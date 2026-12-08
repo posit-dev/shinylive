@@ -104,3 +104,110 @@ def test_ai_teardown_keeps_the_shared_cache(worktree: Path, tmp_path: Path) -> N
     # Only files unused for SHARED_DOWNLOAD_MAX_AGE days leave the cache.
     assert recent.read_bytes() == b"recent"
     assert not old.exists()
+
+
+# ---------------------------------------------------------------------------
+# scripts/submodules_from_mirrors.sh
+# ---------------------------------------------------------------------------
+
+SUBMODULES_FROM_MIRRORS = ROOT / "scripts" / "submodules_from_mirrors.sh"
+
+# Local file:// submodules are blocked by default since git 2.38.
+GIT_ENV = {
+    **os.environ,
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "protocol.file.allow",
+    "GIT_CONFIG_VALUE_0": "always",
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.invalid",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.invalid",
+}
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=cwd, env=GIT_ENV, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+@pytest.fixture
+def superproject(tmp_path: Path) -> tuple[Path, Path, str]:
+    """A repository with one submodule, `packages/py-dep`, whose upstream has
+    two commits and a tag on the first. Returns the superproject, the upstream,
+    and the commit the superproject records."""
+    upstream = tmp_path / "upstream"
+    upstream.mkdir()
+    _git(upstream, "init", "-q", "-b", "main")
+    (upstream / "a.txt").write_text("1")
+    _git(upstream, "add", ".")
+    _git(upstream, "commit", "-q", "-m", "one")
+    _git(upstream, "tag", "v1.0.0")
+    (upstream / "a.txt").write_text("2")
+    _git(upstream, "commit", "-q", "-am", "two")
+    recorded = _git(upstream, "rev-parse", "HEAD")
+
+    sup = tmp_path / "super"
+    sup.mkdir()
+    _git(sup, "init", "-q", "-b", "main")
+    _git(sup, "submodule", "add", "-q", upstream.as_uri(), "packages/py-dep")
+    _git(sup, "commit", "-q", "-m", "add dep")
+
+    work = tmp_path / "work"
+    _git(tmp_path, "clone", "-q", str(sup), str(work))
+    return work, upstream, recorded
+
+
+def _run_mirrors(work: Path, mirrors: Path) -> None:
+    subprocess.run(
+        [str(SUBMODULES_FROM_MIRRORS), str(mirrors)],
+        cwd=work,
+        env=GIT_ENV,
+        check=True,
+        capture_output=True,
+    )
+
+
+def test_submodules_check_out_from_a_mirror(
+    superproject: tuple[Path, Path, str], tmp_path: Path
+) -> None:
+    work, _, recorded = superproject
+    mirrors = tmp_path / "mirrors"
+    _run_mirrors(work, mirrors)
+
+    dep = work / "packages" / "py-dep"
+    assert _git(dep, "rev-parse", "HEAD") == recorded
+    # Full history and tags, which setuptools_scm needs.
+    assert _git(dep, "tag") == "v1.0.0"
+    assert _git(dep, "rev-parse", "--is-shallow-repository") == "false"
+    # The mirror exists, and the checkout does not depend on it.
+    assert (mirrors / "packages_py-dep.git").is_dir()
+    alternates = Path(_git(dep, "rev-parse", "--git-path", "objects/info/alternates"))
+    if not alternates.is_absolute():
+        alternates = dep / alternates
+    assert not alternates.exists() or alternates.read_text().strip() == ""
+
+
+def test_a_second_worktree_updates_the_mirror(
+    superproject: tuple[Path, Path, str], tmp_path: Path
+) -> None:
+    work, upstream, _ = superproject
+    mirrors = tmp_path / "mirrors"
+    _run_mirrors(work, mirrors)
+
+    # Upstream moves on, and the superproject records the new commit.
+    (upstream / "a.txt").write_text("3")
+    _git(upstream, "commit", "-q", "-am", "three")
+    _git(upstream, "tag", "v1.1.0")
+    dep = work / "packages" / "py-dep"
+    _git(dep, "fetch", "-q", "origin")
+    _git(dep, "checkout", "-q", "origin/main")
+    _git(work, "commit", "-q", "-am", "bump dep")
+    newer = _git(dep, "rev-parse", "HEAD")
+
+    other = tmp_path / "other"
+    _git(tmp_path, "clone", "-q", str(work), str(other))
+    # The clone's .gitmodules still points at the same upstream.
+    _run_mirrors(other, mirrors)
+    assert _git(other / "packages" / "py-dep", "rev-parse", "HEAD") == newer
+    assert "v1.1.0" in _git(mirrors / "packages_py-dep.git", "tag")
