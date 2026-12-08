@@ -11,7 +11,7 @@ Code for deploying Shiny applications that will run completely in the browser, u
 
 ## Prerequisites
 
-Building Shinylive requires NodeJS.
+Building Shinylive requires NodeJS and [uv](https://docs.astral.sh/uv/getting-started/installation/), which `make` uses to create the Python virtual environment in `venv/`.
 
 ## Build instructions
 
