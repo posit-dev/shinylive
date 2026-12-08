@@ -24,11 +24,23 @@ the Python and R shinylive packages keep their assets in; their cleanup only rem
 `shinylive-<version>` folders). It then checks out the submodules from bare mirrors in
 `$(SHINYLIVE_USER_CACHE)/git-mirrors` (`scripts/submodules_from_mirrors.sh`: only new commits come
 from GitHub, with full history and tags, and `--dissociate` so the checkout does not need the
-mirror), and runs `make all`. So a new worktree downloads nothing another worktree already has. `make ai-teardown` (Conductor's archive script)
-removes the link (never the cache), the worktree's build output, `venv/` and `node_modules/`, and
-deletes shared files untouched for 90 days (a saved release folder is removed whole, by the folder's
-time). It never prunes the git mirrors. CI does not use the link; it caches only
-`downloads/shiny-releases` and `downloads/pyodide-lock-*.json` (`ciAndRelease.md`).
+mirror). Mirrors fetch only branches and tags, not GitHub's `refs/pull/*`; a mirror made earlier
+with `git clone --mirror` is switched over on the next run. It then runs `make all`. So a new
+worktree downloads nothing another worktree already has.
+
+Builds touch the shared files they reuse, so a file's time shows when it was last used. The
+Pyodide tarball is the exception: every worktree's `build/shinylive/pyodide` is compared with its
+time, so touching it would make the other worktrees unpack Pyodide again. While `downloads/` is the
+shared link, `scripts/fetch_shiny_releases.py` does not prune it, since worktrees on other branches
+may list other releases; in a `downloads/` of its own it removes stock locks and saved release
+folders that `python_releases` no longer uses.
+
+`make ai-teardown` (Conductor's archive script) removes the link (never the cache), the worktree's
+build output, `venv/` and `node_modules/`, and deletes shared files untouched for 90 days (a saved
+release folder is removed whole, by the folder's time). It always keeps the Pyodide tarball of the
+worktree's own `PYODIDE_VERSION`, since that file is never touched. It never prunes the git
+mirrors. CI does not use the link; it caches only `downloads/shiny-releases` and
+`downloads/pyodide-lock-*.json` (`ciAndRelease.md`).
 
 ## What `make all` does
 
