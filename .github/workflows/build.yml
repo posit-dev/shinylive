@@ -152,7 +152,7 @@ jobs:
       # =====================================================
       - name: Configure AWS Credentials
         if: github.ref == 'refs/heads/deploy'
-        uses: aws-actions/configure-aws-credentials@v5
+        uses: aws-actions/configure-aws-credentials@v6
         env:
           AWS_ACCOUNT_ID: "341745101194"
           AWS_REGION: us-east-1
