@@ -144,11 +144,14 @@ ai-teardown:
 	fi
 
 # Make downloads/ a link to the shared cache. Files already downloaded into a
-# real downloads/ folder move to the cache first.
+# real downloads/ folder move to the cache first; a file the cache already has
+# is kept from the cache. `cp -n` exits 1 when it skips a file (macOS, and GNU
+# coreutils 9.2+), so its exit status is ignored; these are only downloads.
 ai-link-downloads:
 	mkdir -p "$(SHARED_DOWNLOAD_DIR)"
 	if [ -d $(DOWNLOAD_DIR) ] && [ ! -L $(DOWNLOAD_DIR) ]; then \
-	  cp -Rn $(DOWNLOAD_DIR)/. "$(SHARED_DOWNLOAD_DIR)/" && rm -rf $(DOWNLOAD_DIR); \
+	  { cp -Rn $(DOWNLOAD_DIR)/. "$(SHARED_DOWNLOAD_DIR)/" || true; } && \
+	  rm -rf $(DOWNLOAD_DIR); \
 	fi
 	ln -sfn "$(SHARED_DOWNLOAD_DIR)" $(DOWNLOAD_DIR)
 
@@ -237,6 +240,10 @@ webr:
 	# after a build without R_SHINY_IMAGE_BASE_URL, or for a minor that has left
 	# shiny_versions.json.
 	rm -rf $(BUILD_DIR)/shinylive/webr/shiny-*
+	# Library images are cached in downloads/ by version and never checked
+	# again. If a release's files are uploaded again under the same tag (as can
+	# happen for a dev version), delete its downloads/r-shiny-*/ folder or bump
+	# R_SHINY_VERSION to get the new files.
 ifeq ($(R_SHINY_IMAGE_BASE_URL),)
 	for f in library.data.gz library.js.metadata; do \
 	  scripts/cached_download.sh https://github.com/r-wasm/shiny/releases/download/v$(R_SHINY_VERSION)/$$f $(DOWNLOAD_DIR)/r-shiny-$(R_SHINY_VERSION)/$$f && \

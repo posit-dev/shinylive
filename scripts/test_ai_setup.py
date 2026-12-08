@@ -105,6 +105,22 @@ def test_ai_link_downloads_links_to_the_shared_cache(
     assert not (cache / "shared").exists()
 
 
+def test_ai_link_downloads_when_the_cache_has_the_same_file(
+    worktree: Path, tmp_path: Path
+) -> None:
+    cache = tmp_path / "shared"
+    cache.mkdir()
+    (cache / "same.tar.bz2").write_bytes(b"cache")
+    (worktree / "downloads").mkdir()
+    (worktree / "downloads" / "same.tar.bz2").write_bytes(b"worktree")
+    (worktree / "downloads" / "new.tar.bz2").write_bytes(b"new")
+
+    _make(worktree, cache, "ai-link-downloads")
+    assert (worktree / "downloads").is_symlink()
+    assert (cache / "same.tar.bz2").read_bytes() == b"cache"
+    assert (cache / "new.tar.bz2").read_bytes() == b"new"
+
+
 def test_ai_teardown_keeps_the_shared_cache(worktree: Path, tmp_path: Path) -> None:
     cache = tmp_path / "shared"
     _make(worktree, cache, "ai-link-downloads")
@@ -241,3 +257,66 @@ def test_a_second_worktree_updates_the_mirror(
     _run_mirrors(other, mirrors)
     assert _git(other / "packages" / "py-dep", "rev-parse", "HEAD") == newer
     assert "v1.1.0" in _git(mirrors / "packages_py-dep.git", "tag")
+
+
+def test_mirrors_skip_pull_request_refs(
+    superproject: tuple[Path, Path, str], tmp_path: Path
+) -> None:
+    work, upstream, recorded = superproject
+    _git(upstream, "update-ref", "refs/pull/1/head", recorded)
+    mirrors = tmp_path / "mirrors"
+    _run_mirrors(work, mirrors)
+    mirror = mirrors / "packages_py-dep.git"
+    assert _git(mirror, "for-each-ref", "refs/pull") == ""
+    assert _git(mirror, "tag") == "v1.0.0"
+
+
+def test_mirrors_made_with_clone_mirror_drop_pull_request_refs(
+    superproject: tuple[Path, Path, str], tmp_path: Path
+) -> None:
+    work, upstream, recorded = superproject
+    _git(upstream, "update-ref", "refs/pull/1/head", recorded)
+    mirrors = tmp_path / "mirrors"
+    mirrors.mkdir()
+    mirror = mirrors / "packages_py-dep.git"
+    _git(tmp_path, "clone", "-q", "--mirror", upstream.as_uri(), str(mirror))
+    assert _git(mirror, "for-each-ref", "refs/pull") != ""
+
+    _run_mirrors(work, mirrors)
+    assert _git(mirror, "for-each-ref", "refs/pull") == ""
+    assert _git(mirror, "config", "--get-all", "remote.origin.fetch").split() == [
+        "+refs/heads/*:refs/heads/*",
+        "+refs/tags/*:refs/tags/*",
+    ]
+    assert _git(work / "packages" / "py-dep", "rev-parse", "HEAD") == recorded
+
+
+def test_a_mirror_made_during_the_clone_is_kept_as_is(
+    superproject: tuple[Path, Path, str], tmp_path: Path
+) -> None:
+    """Another worktree may finish the same mirror while this one clones."""
+    work, _, recorded = superproject
+    mirrors = tmp_path / "mirrors"
+    mirror = mirrors / "packages_py-dep.git"
+    # A `git` that, after a clone, makes the mirror as another worktree would.
+    shim = tmp_path / "bin"
+    shim.mkdir()
+    real_git = shutil.which("git")
+    (shim / "git").write_text(
+        "#!/bin/sh\n"
+        f'"{real_git}" "$@" || exit $?\n'
+        'if [ "$1" = clone ]; then\n'
+        f'  [ -d "{mirror}" ] || "{real_git}" clone -q --bare "$4" "{mirror}"\n'
+        "fi\n"
+    )
+    (shim / "git").chmod(0o755)
+    subprocess.run(
+        [str(SUBMODULES_FROM_MIRRORS), str(mirrors)],
+        cwd=work,
+        env={**GIT_ENV, "PATH": f"{shim}{os.pathsep}{os.environ['PATH']}"},
+        check=True,
+        capture_output=True,
+    )
+    assert [p.name for p in mirror.glob("*.tmp")] == []
+    assert [p.name for p in mirrors.iterdir()] == [mirror.name]
+    assert _git(work / "packages" / "py-dep", "rev-parse", "HEAD") == recorded
