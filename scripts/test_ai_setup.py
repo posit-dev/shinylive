@@ -55,9 +55,11 @@ def worktree(tmp_path: Path) -> Path:
     return tree
 
 
-def test_unpacking_pyodide_marks_the_shared_tarball_used(
+def test_unpacking_pyodide_leaves_the_shared_tarball_time_alone(
     worktree: Path, tmp_path: Path
 ) -> None:
+    """Every worktree's build/ is compared with the shared tarball's time, so
+    a build in one worktree must not make the others unpack it again."""
     cache = tmp_path / "shared"
     _make(worktree, cache, "ai-link-downloads")
     content = tmp_path / "content"
@@ -69,10 +71,25 @@ def test_unpacking_pyodide_marks_the_shared_tarball_used(
     )
     os.utime(tarball, (0, 0))
 
-    # The tarball is already in the cache, so make does not download it.
     _make(worktree, cache, "PYODIDE_VERSION=test", "build/shinylive/pyodide")
     assert (worktree / "build" / "shinylive" / "pyodide" / "pyodide.js").exists()
-    assert tarball.stat().st_mtime > 0
+    assert tarball.stat().st_mtime == 0
+
+
+def test_ai_teardown_keeps_the_pyodide_tarball_in_use(
+    worktree: Path, tmp_path: Path
+) -> None:
+    cache = tmp_path / "shared"
+    _make(worktree, cache, "ai-link-downloads")
+    current = cache / "pyodide-test.tar.bz2"
+    older = cache / "pyodide-old.tar.bz2"
+    for tarball in [current, older]:
+        tarball.write_bytes(b"x")
+        os.utime(tarball, (0, 0))
+
+    _make(worktree, cache, "PYODIDE_VERSION=test", "ai-teardown")
+    assert current.exists()
+    assert not older.exists()
 
 
 def _make(tree: Path, cache: Path, *targets: str) -> None:

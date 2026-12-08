@@ -136,8 +136,11 @@ ai-teardown:
 	  $(VENV) node_modules
 	# Builds touch the shared files they use, so these went unused. Saved
 	# shiny release folders are removed whole, by the time on the folder.
+	# The Pyodide tarball is not touched (every worktree's build/ is compared
+	# with its time), so the one this branch uses is always kept.
 	if [ -d "$(SHARED_DOWNLOAD_DIR)" ]; then \
 	  find "$(SHARED_DOWNLOAD_DIR)" -type f ! -path "*/shiny-releases/*" \
+	    ! -name "$(PYODIDE_DIST_FILENAME)" \
 	    -mtime +$(SHARED_DOWNLOAD_MAX_AGE) -delete; \
 	  find "$(SHARED_DOWNLOAD_DIR)" -path "*/shiny-releases/*" -prune -type d \
 	    -mtime +$(SHARED_DOWNLOAD_MAX_AGE) -exec rm -rf {} +; \
@@ -222,9 +225,6 @@ $(DOWNLOAD_DIR)/$(PYODIDE_DIST_FILENAME):
 	scripts/cached_download.sh https://github.com/pyodide/pyodide/releases/download/$(PYODIDE_VERSION)/$(PYODIDE_DIST_FILENAME) $@
 
 $(BUILD_DIR)/shinylive/pyodide: $(DOWNLOAD_DIR)/$(PYODIDE_DIST_FILENAME)
-	# When the tarball is already in the shared cache, its download rule does not
-	# run, so mark it used here for `make ai-teardown`.
-	touch -c $<
 	mkdir -p $(BUILD_DIR)/shinylive/pyodide
 	# _check_listed_files_exist() in scripts/pyodide_packages.py skips the files
 	# excluded here. Keep the two in sync.
