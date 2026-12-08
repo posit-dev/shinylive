@@ -119,9 +119,8 @@ help:
 submodules:
 	git submodule init
 	git submodule update --depth=20
-	# --unshallow fails on a full clone, as on a second run.
-	cd packages/py-shiny && git fetch --tags $$(test -f "$$(git rev-parse --git-dir)/shallow" && echo --unshallow)
-	cd packages/py-shinywidgets && git fetch --tags $$(test -f "$$(git rev-parse --git-dir)/shallow" && echo --unshallow)
+	cd packages/py-shiny && git fetch --tags --unshallow
+	cd packages/py-shinywidgets && git fetch --tags --unshallow
 
 ## Set up a worktree for coding agents: shared downloads, submodules, full build
 ai-setup: ai-link-downloads
