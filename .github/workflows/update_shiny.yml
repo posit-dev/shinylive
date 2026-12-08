@@ -61,8 +61,12 @@ jobs:
       - name: Recompute the R versions in shiny_versions.json
         run: python3 scripts/update_shiny_versions.py
 
-      - name: Set up git within GHA
-        uses: actions4git/setup-git@v1
+      # What actions4git/setup-git did, which has no Node 24 release. The
+      # check below on the branch's commits relies on this author.
+      - name: Commit as github-actions[bot]
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       # The branch is rebuilt from main and force-pushed with a lease on the tip
       # recorded above, so the push fails rather than overwrite commits pushed
