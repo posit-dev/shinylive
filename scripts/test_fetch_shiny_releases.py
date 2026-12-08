@@ -1,6 +1,9 @@
 """Run with: make test-scripts"""
 
+import io
 import json
+import os
+import shutil
 import tempfile
 import unittest
 import unittest.mock
@@ -154,8 +157,8 @@ class CopyReleaseTest(unittest.TestCase):
         self.assertIn("shiny 1.9.0", str(raised.exception))
 
 
-class RemoveUnusedArchivesTest(unittest.TestCase):
-    def test_keeps_only_the_listed_releases(self):
+class RemoveArchivesTest(unittest.TestCase):
+    def test_removes_every_release_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             downloads = root / "downloads"
@@ -166,11 +169,122 @@ class RemoveUnusedArchivesTest(unittest.TestCase):
                 unittest.mock.patch.object(fsr, "ROOT", root),
                 unittest.mock.patch.object(fsr, "DOWNLOADS", downloads),
             ):
-                fsr.remove_unused_archives({"v0.10.16"})
+                fsr.remove_archives()
             self.assertEqual(
-                sorted(p.name for p in downloads.iterdir()),
-                ["pyodide-0.29.0.tar.bz2", "shinylive-0.10.16.tar.gz"],
+                sorted(p.name for p in downloads.iterdir()), ["pyodide-0.29.0.tar.bz2"]
             )
+
+
+RELEASES = {
+    "1.9": {"release": "v0.10.16", "shiny": "1.9.0", "pyodide": "0.27.7", "python": "3.12"},
+}
+
+
+class SavedResultTest(unittest.TestCase):
+    """main() saves each finished folder in downloads/shiny-releases/ and
+    copies it back when python_releases has not changed."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.downloads = self.root / "downloads"
+        self.build = self.root / "build" / "shinylive"
+        self.build.mkdir(parents=True)
+        self.versions = self.root / "shiny_versions.json"
+        self.downloads_seen: list[Path] = []
+        for name, value in [
+            ("ROOT", self.root),
+            ("DOWNLOADS", self.downloads),
+            ("RESULTS", self.downloads / "shiny-releases"),
+            ("BUILD", self.build),
+            ("VERSIONS", self.versions),
+        ]:
+            patcher = unittest.mock.patch.object(fsr, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        for name, fake in [
+            ("_download", self._fake_download),
+            ("_extract_pyodide", lambda tarball, tag, into: into),
+            ("_download_stock_lock", lambda version: {"packages": {}}),
+            ("copy_release", self._fake_copy_release),
+        ]:
+            patcher = unittest.mock.patch.object(fsr, name, fake)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _fake_download(self, tag: str, into: Path) -> Path:
+        tarball = into / fsr.archive_name(tag)
+        tarball.write_bytes(b"archive")
+        self.downloads_seen.append(tarball)
+        return tarball
+
+    def _fake_copy_release(self, src, dest, minor, release, stock):
+        (dest / fsr.lock_name(minor)).write_text(release["shiny"])
+
+    def _run(self, releases: dict) -> None:
+        self.versions.write_text(json.dumps({"python_releases": releases}))
+        fsr.main()
+
+    def _fresh_worktree(self) -> None:
+        # A new worktree has no build/, only the shared downloads/.
+        shutil.rmtree(self.build)
+        self.build.mkdir()
+        for stamp in self.build.parent.glob(".shiny-releases-*.json"):
+            stamp.unlink()
+
+    def test_the_first_build_saves_the_folder_and_keeps_no_archive(self):
+        self._run(RELEASES)
+        self.assertEqual(len(self.downloads_seen), 1)
+        saved = list((self.downloads / "shiny-releases").iterdir())
+        self.assertEqual(len(saved), 1)
+        self.assertEqual((saved[0] / "pyodide-lock-shiny-1.9.json").read_text(), "1.9.0")
+        self.assertEqual(list(self.downloads.glob("shinylive-*.tar.gz")), [])
+        self.assertFalse(self.downloads_seen[0].exists())
+
+    def test_an_archive_an_earlier_build_kept_is_used_then_removed(self):
+        self.downloads.mkdir()
+        kept = self.downloads / "shinylive-0.10.16.tar.gz"
+        kept.write_bytes(b"archive")
+        self._run(RELEASES)
+        self.assertEqual(self.downloads_seen, [])
+        self.assertFalse(kept.exists())
+        self.assertEqual(len(list((self.downloads / "shiny-releases").iterdir())), 1)
+
+    def test_a_new_worktree_copies_the_saved_folder_without_downloading(self):
+        self._run(RELEASES)
+        self._fresh_worktree()
+        self._run(RELEASES)
+        self.assertEqual(len(self.downloads_seen), 1)
+        self.assertEqual(
+            (self.build / "pyodide-0.27.7" / "pyodide-lock-shiny-1.9.json").read_text(),
+            "1.9.0",
+        )
+
+    def test_a_change_to_python_releases_builds_again(self):
+        # downloads/ is the cache shared across worktrees.
+        cache = self.root / "cache"
+        cache.mkdir()
+        self.downloads.symlink_to(cache)
+        self._run(RELEASES)
+        self._fresh_worktree()
+        changed = {"1.9": {**RELEASES["1.9"], "release": "v0.10.17", "shiny": "1.9.1"}}
+        self._run(changed)
+        self.assertEqual(len(self.downloads_seen), 2)
+        self.assertEqual(
+            (self.build / "pyodide-0.27.7" / "pyodide-lock-shiny-1.9.json").read_text(),
+            "1.9.1",
+        )
+        # Both results stay saved, for worktrees on either list.
+        self.assertEqual(len(list((self.downloads / "shiny-releases").iterdir())), 2)
+
+    def test_a_checkout_of_its_own_keeps_only_the_listed_saved_folder(self):
+        self._run(RELEASES)
+        changed = {"1.9": {**RELEASES["1.9"], "release": "v0.10.17", "shiny": "1.9.1"}}
+        self._run(changed)
+        saved = list((self.downloads / "shiny-releases").iterdir())
+        self.assertEqual(len(saved), 1)
+        self.assertEqual((saved[0] / "pyodide-lock-shiny-1.9.json").read_text(), "1.9.1")
 
 
 class RemoveUnusedStockLocksTest(unittest.TestCase):
@@ -220,6 +334,71 @@ class CheckStockLockTest(unittest.TestCase):
             with unittest.mock.patch.object(fsr, "DOWNLOADS", downloads):
                 with self.assertRaises(SystemExit):
                     fsr._download_stock_lock("0.27.7")
+
+
+class SharedDownloadsTest(unittest.TestCase):
+    """When downloads/ links to the cache shared across worktrees."""
+
+    def _shared(self, tmp: str) -> tuple[Path, Path]:
+        root = Path(tmp)
+        cache = root / "cache"
+        cache.mkdir()
+        (root / "downloads").symlink_to(cache)
+        return root, root / "downloads"
+
+    def test_builds_do_not_prune_the_shared_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, downloads = self._shared(tmp)
+            names = ["pyodide-lock-0.26.0.json", "shinylive-0.10.16.tar.gz"]
+            for name in names:
+                (downloads / name).write_bytes(b"x")
+            with (
+                unittest.mock.patch.object(fsr, "ROOT", root),
+                unittest.mock.patch.object(fsr, "DOWNLOADS", downloads),
+            ):
+                fsr.remove_unused_stock_locks({"0.27.7"})
+                fsr.remove_archives()
+            self.assertEqual(sorted(p.name for p in downloads.iterdir()), names)
+
+    def test_a_saved_stock_lock_is_marked_used(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, downloads = self._shared(tmp)
+            lock = downloads / fsr.stock_lock_name("0.27.7")
+            lock.write_text(
+                json.dumps({"info": {"version": "0.27.7"}, "packages": {"a": {}}})
+            )
+            os.utime(lock, (0, 0))
+            with unittest.mock.patch.object(fsr, "DOWNLOADS", downloads):
+                fsr._download_stock_lock("0.27.7")
+            self.assertGreater(lock.stat().st_mtime, 0)
+
+    def test_a_stock_lock_download_ignores_another_builds_part_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            downloads = Path(tmp)
+            lock = downloads / fsr.stock_lock_name("0.27.7")
+            data = json.dumps({"info": {"version": "0.27.7"}, "packages": {"a": {}}})
+            # Another build downloads the same lock at the same time. Right
+            # after this build writes its part file, the other build renames
+            # its own part file, `<lock>.part`, into place.
+            other_part = lock.with_suffix(".part")
+            real_write = Path.write_bytes
+
+            def write_then_race(path: Path, content: bytes) -> int:
+                n = real_write(path, content)
+                if other_part.exists():
+                    other_part.rename(lock)
+                return n
+
+            with (
+                unittest.mock.patch.object(fsr, "DOWNLOADS", downloads),
+                unittest.mock.patch.object(
+                    fsr.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(data.encode())
+                ),
+                unittest.mock.patch.object(Path, "write_bytes", write_then_race),
+            ):
+                lock_json = fsr._download_stock_lock("0.27.7")
+            self.assertEqual(lock_json["info"]["version"], "0.27.7")
+            self.assertEqual(sorted(p.name for p in downloads.iterdir()), [lock.name])
 
 
 if __name__ == "__main__":

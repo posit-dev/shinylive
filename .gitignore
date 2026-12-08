@@ -6,7 +6,8 @@
 /dist/
 # make dist's working copy of build/, if a failed run leaves it
 /shinylive-*/
-/downloads/
+# No trailing slash: `make ai-setup` makes downloads a symlink.
+/downloads
 /build/
 __pycache__
 /typings/

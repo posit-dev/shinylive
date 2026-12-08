@@ -4,9 +4,13 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
+import os
+import urllib.request
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 from scripts import pyodide_packages
 import pytest
@@ -149,3 +153,121 @@ def test_missing_listed_file_fails(
         pyodide_packages._check_listed_files_exist(
             _lock_listing("here-1.0.whl", "gone-1.0.whl")
         )
+
+
+# ---------------------------------------------------------------------------
+# Downloads: the shared cache, timeouts and retries.
+# ---------------------------------------------------------------------------
+
+
+class _FakeResponse(io.BytesIO):
+    def __enter__(self) -> "_FakeResponse":
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.close()
+
+
+@pytest.fixture
+def cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    cache_dir = tmp_path / "cache"
+    monkeypatch.setattr(pyodide_packages, "download_cache_dir", cache_dir)
+    return cache_dir
+
+
+def _pkg(content: bytes, filename: str = "pkg-1.0-py3-none-any.whl") -> Any:
+    return {
+        "filename": filename,
+        "url": "https://example.invalid/" + filename,
+        "sha256": hashlib.sha256(content).hexdigest(),
+    }
+
+
+def test_a_cached_package_is_used_without_the_network(
+    cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache.mkdir()
+    (cache / "pkg-1.0-py3-none-any.whl").write_bytes(b"wheel")
+    os.utime(cache / "pkg-1.0-py3-none-any.whl", (0, 0))
+
+    def no_network(*args: object, **kwargs: object) -> None:
+        raise AssertionError("downloaded a cached file")
+
+    monkeypatch.setattr(urllib.request, "urlopen", no_network)
+    path = pyodide_packages._fetch_cached(_pkg(b"wheel"))
+    assert path.read_bytes() == b"wheel"
+    # Touched, so `make ai-teardown` sees it as recently used.
+    assert path.stat().st_mtime > 0
+
+
+def test_a_missing_or_wrong_cached_package_is_downloaded(
+    cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+
+    def urlopen(url: str, timeout: float) -> _FakeResponse:
+        calls.append(url)
+        return _FakeResponse(b"wheel")
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    assert pyodide_packages._fetch_cached(_pkg(b"wheel")).read_bytes() == b"wheel"
+
+    (cache / "pkg-1.0-py3-none-any.whl").write_bytes(b"corrupt")
+    assert pyodide_packages._fetch_cached(_pkg(b"wheel")).read_bytes() == b"wheel"
+    assert len(calls) == 2
+
+
+def test_a_stalled_download_times_out_and_is_retried(
+    cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    timeouts: list[float] = []
+
+    def urlopen(url: str, timeout: float) -> _FakeResponse:
+        timeouts.append(timeout)
+        if len(timeouts) < 3:
+            raise TimeoutError("timed out")
+        return _FakeResponse(b"wheel")
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    dest = cache / "pkg.whl"
+    pyodide_packages._download_to("https://example.invalid/pkg.whl", dest)
+    assert dest.read_bytes() == b"wheel"
+    assert timeouts == [pyodide_packages.DOWNLOAD_TIMEOUT] * 3
+
+
+def test_a_failed_download_leaves_no_file(
+    cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Broken(_FakeResponse):
+        def read(self, *args: Any) -> bytes:
+            raise TimeoutError("stalled mid-file")
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda url, timeout: Broken())
+    dest = cache / "pkg.whl"
+    with pytest.raises(TimeoutError):
+        pyodide_packages._download_to("https://example.invalid/pkg.whl", dest)
+    assert list(cache.iterdir()) == []
+
+
+def test_retrieve_packages_copies_from_the_cache(
+    tmp_path: Path, cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pkgs = {f"p{i}": _pkg(b"w%d" % i, f"p{i}-1.0-py3-none-any.whl") for i in range(3)}
+    lock = tmp_path / "lock.json"
+    lock.write_text(json.dumps(pkgs))
+    out = tmp_path / "pyodide"
+    out.mkdir()
+    monkeypatch.setattr(pyodide_packages, "package_lock_file", lock)
+    monkeypatch.setattr(pyodide_packages, "pyodide_dir", out)
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda url, timeout: _FakeResponse(
+            b"w" + url.rsplit("/p", 1)[1][0].encode()
+        ),
+    )
+    pyodide_packages.retrieve_packages()
+    for i in range(3):
+        name = f"p{i}-1.0-py3-none-any.whl"
+        assert (out / name).read_bytes() == b"w%d" % i
+        assert (cache / name).read_bytes() == b"w%d" % i
