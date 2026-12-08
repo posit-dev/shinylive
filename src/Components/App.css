@@ -51,7 +51,8 @@
   min-width: unset;
 }
 
-.shinylive-container > div {
+.shinylive-container > div,
+.shinylive-container > nav {
   border-radius: var(--panel-roundness);
   background-color: var(--colors-bg);
   /* outline: 1px solid var(--colors-grey); */

@@ -110,6 +110,10 @@ export function ExampleSelector({
             // example, and as a hover tooltip for every example: the sidebar is
             // narrow, so a line under every title made the list very long.
             title={item.about ?? undefined}
+            // Screen readers do not reliably read `title`, so give the
+            // description in the link's name too.
+            aria-label={item.about ? `${item.title}: ${item.about}` : undefined}
+            aria-current={isSelected ? "page" : undefined}
             onClick={(e) => {
               // Holding down the command key and clicking will open example in
               // a new browser. If this happens we don't want to update the
@@ -139,7 +143,7 @@ export function ExampleSelector({
   }
 
   return (
-    <div className="shinylive-example-selector">
+    <nav className="shinylive-example-selector" aria-label="Examples">
       <div className="categories">
         <h2>Examples</h2>
         {exampleCategories?.map(({ category, apps }, categoryIndex) => (
@@ -151,7 +155,7 @@ export function ExampleSelector({
           </section>
         ))}
       </div>
-    </div>
+    </nav>
   );
 }
 

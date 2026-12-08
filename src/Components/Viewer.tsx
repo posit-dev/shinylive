@@ -170,9 +170,9 @@ export function ViewerError({
     <div className="loading-wrapper loading-wrapper-error">
       <div className="error-alert">
         <div className="error-icon">
-          <img src={skull} alt="skull" />
+          <img src={skull} alt="" />
         </div>
-        <div className="error-message">
+        <div className="error-message" role="alert">
           {kind === "engine"
             ? `Error loading ${ENGINE_LABEL[engine]}!`
             : "Error starting app!"}
@@ -529,7 +529,7 @@ export function Viewer({
       <div className="shinylive-version-notice" role="status">
         {shownNotice}
       </div>
-      <iframe ref={viewerFrameRef} className="app-frame" />
+      <iframe ref={viewerFrameRef} className="app-frame" title="Shiny app" />
       {engineFailed || appRunningState === "errored" ? (
         <ViewerError
           kind={engineFailed ? "engine" : "app"}

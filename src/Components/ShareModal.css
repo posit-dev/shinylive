@@ -17,6 +17,7 @@
   padding-bottom: 10px;
 }
 .ShareModal .ShareModal--item .ShareModal--checkbox {
+  display: flex;
   margin-left: 1em;
   font-size: 0.9em;
 }

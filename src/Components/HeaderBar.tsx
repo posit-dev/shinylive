@@ -230,7 +230,18 @@ export default function HeaderBar({
     <div className="HeaderBar">
       {
         // eslint-disable-next-line react/jsx-no-target-blank
-        <a className="page-title" href={mainUrl[appEngine]} target="_blank">
+        <a
+          className="page-title"
+          href={mainUrl[appEngine]}
+          target="_blank"
+          // Warn screen reader users that the link opens a new tab. The name
+          // starts with the visible text, so voice control still matches it.
+          aria-label={`Shiny for ${engineSwitch(
+            appEngine,
+            "R",
+            "Python",
+          )} (opens in a new tab)`}
+        >
           <img className="shiny-logo" src={shinyLogo} alt="Shiny" />
           <span>
             <span style={{ fontSize: "0.65em", marginLeft: "-2px" }}>for</span>{" "}

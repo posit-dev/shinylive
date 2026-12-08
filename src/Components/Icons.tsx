@@ -113,6 +113,10 @@ export function Icon({
       style={style}
       xmlns="http://www.w3.org/2000/svg"
       viewBox={viewBox}
+      // Icons sit inside buttons that carry their own label, so hide them from
+      // screen readers.
+      aria-hidden="true"
+      focusable="false"
     >
       {svgPath}
     </svg>
