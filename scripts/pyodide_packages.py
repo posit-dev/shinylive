@@ -975,7 +975,7 @@ def check_packages(latest: Callable[[str], str] = _pypi_latest_version) -> bool:
     for name in sorted(packages, key=lambda n: (n not in SHINY_FAMILY, n)):
         pkg = packages[name]
         # libsass is a Pyodide build from gadenbuie/libsass-python, not PyPI.
-        if pkg["url"] is None and name != "shiny":
+        if name == "libsass":
             continue
         newest = latest(name)
         bundled = Version(pkg["version"])

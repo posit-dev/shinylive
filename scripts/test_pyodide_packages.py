@@ -305,6 +305,17 @@ def test_check_packages_lists_other_packages_behind_without_failing(
     assert "plotly" in out and "behind" in out
 
 
+def test_check_packages_compares_a_package_built_from_a_submodule(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A package built locally has no url in the lock.
+    _lock_with(tmp_path, monkeypatch, {"htmltools": ("0.6.0", None), "libsass": ("0.23.0", None)})
+    assert not pyodide_packages.check_packages(lambda name: "0.7.0")
+    out = capsys.readouterr().out
+    assert "htmltools" in out and "BEHIND" in out
+    assert "libsass" not in out
+
+
 def test_check_packages_accepts_a_dev_shiny_ahead_of_pypi(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
