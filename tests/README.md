@@ -17,8 +17,8 @@ quietly never run.
 
 **`site`** — shinylive itself, rather than any one app:
 
-- **`test_site_editor.py`** selects an example, and runs a script in the
-  terminal.
+- **`test_site_editor.py`** selects an example, runs a script in the
+  terminal, and uses the file tabs and the share dialog with the keyboard.
 - **`test_site_url_loading.py`** loads an app out of the URL hash in each of the
   three views, and checks the `h=0` option only the app view honours.
 - **`test_site_export.py`** covers a static export: the app page, the `edit/`

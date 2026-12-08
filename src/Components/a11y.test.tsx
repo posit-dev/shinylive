@@ -11,7 +11,7 @@ import HeaderBar from "./HeaderBar";
 import { Icon } from "./Icons";
 import { LoadingAnimation } from "./LoadingAnimation";
 import { ShareModal } from "./ShareModal";
-import { ViewerError } from "./Viewer";
+import { Viewer, ViewerError } from "./Viewer";
 
 // See HeaderBar.test.tsx: keep React's scheduler off node's MessageChannel.
 jest.mock("scheduler", () => {
@@ -212,6 +212,24 @@ describe("ShareModal", () => {
     expect(document.activeElement).toBe(last);
   });
 
+  test("Tab between middle controls is left to the browser", () => {
+    render(true);
+    const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!;
+    const controls = dialog.querySelectorAll<HTMLElement>("input, button");
+    const middle = controls[1];
+    middle.focus();
+    const event = new KeyboardEvent("keydown", {
+      key: "Tab",
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      middle.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(middle);
+  });
+
   test("the Hide header checkbox is named by its visible text", () => {
     render(true);
     const checkbox = container.querySelector<HTMLInputElement>(
@@ -240,22 +258,32 @@ test("the Shiny logo link says it opens a new tab", () => {
 });
 
 describe("FileTabs", () => {
-  const noop = () => {};
-  function render() {
+  function render(editingFilename: string | null = null) {
     const files = [{ name: "app.py" }, { name: "utils.py" }];
     const props = {
       files,
       activeFile: files[0],
-      editingFilename: null,
-      addFile: noop,
-      uploadFile: noop,
-      renameFile: noop,
-      closeFile: noop,
-      selectFile: noop,
-      enterNameEditMode: noop,
-      setFocusOnEditor: noop,
-    } as unknown as Parameters<typeof FileTabs>[0];
-    act(() => root.render(<FileTabs {...props} />));
+      editingFilename,
+      addFile: jest.fn(),
+      uploadFile: jest.fn(),
+      renameFile: jest.fn(),
+      closeFile: jest.fn(),
+      selectFile: jest.fn(),
+      enterNameEditMode: jest.fn(),
+      setFocusOnEditor: jest.fn(),
+    };
+    act(() =>
+      root.render(
+        <FileTabs {...(props as unknown as Parameters<typeof FileTabs>[0])} />,
+      ),
+    );
+    return props;
+  }
+
+  function nameButton(name: string) {
+    return Array.from(
+      container.querySelectorAll<HTMLButtonElement>("button.editor-filename"),
+    ).find((b) => b.textContent === name)!;
   }
 
   test("each close button is its own button, not inside the tab button", () => {
@@ -276,4 +304,107 @@ describe("FileTabs", () => {
     expect(names[0].getAttribute("aria-current")).toBe("true");
     expect(names[1].hasAttribute("aria-current")).toBe(false);
   });
+
+  test("clicking a file name selects it and focuses the editor", () => {
+    const props = render();
+    act(() => nameButton("utils.py").click());
+    expect(props.selectFile).toHaveBeenCalledWith("utils.py");
+    expect(props.setFocusOnEditor).toHaveBeenCalledWith(true);
+  });
+
+  test("clicking the open file's name does not move focus to the editor", () => {
+    // Focus moving to the editor would close the rename box the click opens.
+    const props = render();
+    act(() => nameButton("app.py").click());
+    expect(props.selectFile).toHaveBeenCalledWith("app.py");
+    expect(props.setFocusOnEditor).not.toHaveBeenCalled();
+  });
+
+  test("the open file's name says a click renames it", () => {
+    render();
+    expect(nameButton("app.py").getAttribute("aria-description")).toBe(
+      "Click to rename",
+    );
+    expect(nameButton("utils.py").hasAttribute("aria-description")).toBe(false);
+  });
+
+  test("the close button asks first, then closes only that file", () => {
+    const props = render();
+    const close = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Close utils.py"]',
+    )!;
+
+    const confirmSpy = jest.spyOn(window, "confirm").mockReturnValue(false);
+    act(() => close.click());
+    expect(confirmSpy).toHaveBeenLastCalledWith("Close utils.py?");
+    expect(props.closeFile).not.toHaveBeenCalled();
+
+    confirmSpy.mockReturnValue(true);
+    act(() => close.click());
+    expect(props.closeFile).toHaveBeenCalledWith(expect.anything(), 1);
+    // The close button is not inside the name button, so the click does not
+    // also select the file.
+    expect(props.selectFile).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
+  });
+
+  test("the rename box renames on Enter and cancels on Escape", () => {
+    const props = render("main.py");
+    const input = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Name current file"]',
+    )!;
+    // It sits next to the name button, not inside it.
+    expect(input.closest("button")).toBeNull();
+
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent("keypress", {
+          key: "Enter",
+          charCode: 13,
+          bubbles: true,
+        }),
+      );
+    });
+    expect(props.renameFile).toHaveBeenCalledWith("app.py", "main.py");
+
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    expect(props.enterNameEditMode).toHaveBeenCalledWith(null);
+  });
+
+  test("a space typed in the rename box is blocked and selects nothing", () => {
+    const props = render("main.py");
+    const input = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Name current file"]',
+    )!;
+    const event = new KeyboardEvent("keypress", {
+      key: " ",
+      charCode: 32,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      input.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+    expect(props.selectFile).not.toHaveBeenCalled();
+  });
+});
+
+test("the app frame has a title", () => {
+  const html = renderToStaticMarkup(
+    <Viewer
+      proxyHandle={
+        { engine: "pyodide", ready: false } as unknown as Parameters<
+          typeof Viewer
+        >[0]["proxyHandle"]
+      }
+      setViewerMethods={() => {}}
+      engine="python"
+    />,
+  );
+  expect(html).toMatch(/<iframe class="app-frame" title="Shiny app"/);
 });
