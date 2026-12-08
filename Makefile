@@ -357,10 +357,10 @@ _shinylive: $(PYBIN)
 	cp -Lr $(SITE_DIR)/. $(SHINYLIVE_DIR)/r
 	rm -rf $(SHINYLIVE_DIR)/r/shinylive/pyodide $(SHINYLIVE_DIR)/r/shinylive/pyodide-[0-9]* $(SHINYLIVE_DIR)/r/shinylive/pyright
 
-# Build htmltools, shiny, and shinywidgets. This target must be run manually after
-# updating the package submodules; it will not run automatically with `make all`
-# because I'm not sure how to set up the dependencies reliably.
-## Build htmltools, shiny, and shinywidgets wheels
+# Build the shiny wheel. This target must be run manually after updating the
+# py-shiny submodule; it will not run automatically with `make all` because I'm
+# not sure how to set up the dependencies reliably.
+## Build the shiny wheel from the py-shiny submodule
 packages: clean-packages \
 	package-shiny
 
