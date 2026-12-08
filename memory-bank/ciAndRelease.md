@@ -122,7 +122,8 @@ attached to a GitHub release (what is in it: `quartoAndExport.md`).
 A release PR is titled `release: vX.Y.Z` (for example
 [posit-dev/shinylive#253](https://github.com/posit-dev/shinylive/issues/253) for v0.10.16). It
 always bumps `"version"` in `package.json` and the matching lines in `package-lock.json`. Some
-also move the shinywidgets or faicons submodules, regenerate `shinylive_lock.json`, or update
+also move PyPI pins in `shinylive_requirements.json` and `shinylive_lock.json` (run
+`make check-packages` to see which are behind), or update
 examples and tests for a new Shiny version (for example
 [posit-dev/shinylive#249](https://github.com/posit-dev/shinylive/issues/249)). The bundled py-shiny
 moves through `update_shiny.yml` PRs. There is no changelog file.

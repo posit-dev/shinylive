@@ -77,6 +77,10 @@ Usage:
     Modifies pyodide's package-lock.json to include Shiny-related packages. Modifies
     {os.path.relpath(pyodide_lock_json_file)}
 
+  pyodide_packages.py check_packages
+    Compares each package in shinylive_lock.json with its newest release on PyPI. Fails
+    when a shiny-family package is behind; lists the other packages that are behind.
+
   pyodide_packages.py prune_unlisted_packages <dir>
     Deletes the wheels and zip archives in <dir>, a copy of the Pyodide directory,
     that its pyodide-lock.json does not list.
@@ -945,6 +949,49 @@ class NoIndentEncoder(json.JSONEncoder):
             yield encoded
 
 
+# ===================================================================================
+# Checking bundled packages against PyPI
+# ===================================================================================
+# Released together with py-shiny, so a release should bundle the newest of each.
+SHINY_FAMILY = ["shiny", "htmltools", "shinyswatch", "shinywidgets", "faicons", "shinychat"]
+
+
+def _pypi_latest_version(name: str) -> str:
+    with urllib.request.urlopen(
+        f"https://pypi.org/pypi/{name}/json", timeout=DOWNLOAD_TIMEOUT
+    ) as response:
+        return json.load(response)["info"]["version"]
+
+
+def check_packages(latest: Callable[[str], str] = _pypi_latest_version) -> bool:
+    """Print each bundled package next to its newest PyPI release. Returns False
+    when a shiny-family package is behind. Others are listed but do not fail:
+    some cannot move until Pyodide ships newer dependencies."""
+    with open(package_lock_file) as f:
+        packages: dict[str, LockfilePackageInfo] = json.load(f)
+
+    ok = True
+    print(f"{'package':<22} {'bundled':<22} {'pypi':<12} status")
+    for name in sorted(packages, key=lambda n: (n not in SHINY_FAMILY, n)):
+        pkg = packages[name]
+        # libsass is a Pyodide build from gadenbuie/libsass-python, not PyPI.
+        if name == "libsass":
+            continue
+        newest = latest(name)
+        bundled = Version(pkg["version"])
+        if bundled >= Version(newest):
+            status = "ok"
+        elif name in SHINY_FAMILY:
+            status = "BEHIND"
+            ok = False
+        else:
+            status = "behind"
+        print(f"{name:<22} {pkg['version']:<22} {newest:<12} {status}")
+    if not ok:
+        print("\nA shiny-family package is behind its newest PyPI release.")
+    return ok
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         print(usage_info)
@@ -961,6 +1008,9 @@ if __name__ == "__main__":
 
     elif sys.argv[1] == "update_pyodide_lock_json":
         update_pyodide_pyodide_lock_json()
+
+    elif sys.argv[1] == "check_packages":
+        sys.exit(0 if check_packages() else 1)
 
     elif sys.argv[1] == "prune_unlisted_packages" and len(sys.argv) == 3:
         prune_unlisted_packages(Path(sys.argv[2]))

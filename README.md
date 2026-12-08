@@ -74,7 +74,7 @@ buildjs-r              Build JS resources with webR as the default engine
 buildjs-prod-r         Build JS resources for production with webR as the default engine
 serve-prod-r           Build JS resources for production and serve site with webR as the default engine
 serve-r                Build JS resources and serve site with webR as the default engine
-packages               Build htmltools, shiny, and shinywidgets wheels
+packages               Build the shiny wheel from the py-shiny submodule
 update_packages_lock   Update the shinylive_lock.json file, based on shinylive_requirements.json
 update_packages_lock_local Update the shinylive_lock.json file, but with local packages only
 retrieve_packages      Download packages in shinylive_lock.json from PyPI
@@ -198,11 +198,8 @@ This an overview of some of the important files and directories in this project.
 │       ├── pyodide        # Pyodide with the bundled shiny.
 │       └── pyodide-*      # Pyodide of earlier releases, with one pyodide-lock-shiny-<minor>.json per shiny minor (site only).
 ├── examples               # Shiny app examples used in Examples browser
-├── packages               # Git submodules for htmltools, shiny, shinywidgets, and faicons.
-│   ├── py-faicons         #   Used for building wheel files for shinylive.
-│   ├── py-htmltools
-│   ├── py-shiny
-│   └── py-shinywidgets    #   Used for building wheel files for shinylive.
+├── packages               # Git submodule for py-shiny, used to build the shiny wheel.
+│   └── py-shiny
 ├── export_template        # Files used for deployment via `shinylive deploy`
 ├── scripts
 │   ├── fetch_shiny_releases.py # Copies the Pyodide of each release in python_releases into build/.

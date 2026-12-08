@@ -67,7 +67,7 @@ bottom:
 6. `pyodide_js` — copies `pyodide.mjs` to `src/pyodide/pyodide.js`, plus `pyodide.d.ts` and
    `ffi.d.ts`. These three files are tracked in git, so a Pyodide bump shows up as a diff in
    `src/pyodide/`. `scripts/build.ts` bundles them into the app and worker.
-7. `pyodide_packages_local` — copies the htmltools, shiny, shinywidgets, faicons, and libsass
+7. `pyodide_packages_local` — copies the shiny and libsass
    wheels from `packages/` into `build/shinylive/pyodide/`. Each copy depends on the wheel in
    `packages/`, so a missing wheel is built (or, for libsass, downloaded) here.
 8. `update_packages_lock_local` — refreshes the local entries in `shinylive_lock.json`.
@@ -108,8 +108,7 @@ no `webr/shiny-<minor>/` images.
 ## What `make all` does not do
 
 - `make submodules` — must be run first, or the wheel versions come out empty.
-- `make packages` — runs `clean-packages` and rebuilds the htmltools, shiny, shinywidgets, and
-  faicons wheels.
+- `make packages` — runs `clean-packages` and rebuilds the shiny wheel.
   `make all` only builds a wheel when the file for the current version is missing, so new
   submodule code with an unchanged version keeps the old wheel. Run `make packages` after
   updating a submodule.
@@ -117,11 +116,11 @@ no `webr/shiny-<minor>/` images.
   `StaticFiles` (`shiny/http_staticfiles.py`) strips that prefix with an unescaped regex, so
   a `+` in a version (such as a local part, `+g<sha>`) made every file 404 (widgets render
   blank). `_set_static_files_route_path()` in `src/hooks/usePyodide.tsx` works around this
-  by setting `scope["route_path"]`, which that class uses instead of the regex. The
-  shinywidgets Makefile rule still builds its wheel without the local part, by setting
-  `SETUPTOOLS_SCM_PRETEND_VERSION` (computed with `setuptools_scm`, in
-  `requirements-dev.txt`), as py-shiny does with `local_scheme = "no-local-version"`. Keep
-  it: the version is in the wheel's file name, Pyodide fetches the wheel with a raw `+` in
+  by setting `scope["route_path"]`, which that class uses instead of the regex. A locally
+  built wheel must still have no local part: py-shiny drops it with
+  `local_scheme = "no-local-version"`. If you build another package from a submodule while
+  debugging, drop it too, for example by setting `SETUPTOOLS_SCM_PRETEND_VERSION` (computed with
+  `setuptools_scm`, in `requirements-dev.txt`), as the old shinywidgets rule did. The version is in the wheel's file name, Pyodide fetches the wheel with a raw `+` in
   the URL, and shinylive.io is served from S3, which reads a raw `+` in a path as a space
   (see rust-lang/crates.io#4891), so the wheel would not be found. Python versions allow
   letters such as a commit hash only after `+`, so the hash cannot be kept another way.

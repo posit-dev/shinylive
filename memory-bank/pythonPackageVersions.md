@@ -9,11 +9,21 @@ Python apps run against the wheels listed in `shinylive_lock.json`, on top of th
 packages. The lockfile is generated from `shinylive_requirements.json` with
 `make update_packages_lock`.
 
-htmltools, shiny, shinywidgets, and faicons are built from the git submodules in `packages/`
-(`make packages`), and their versions are read from each submodule's source by the `Makefile`. So
-the Shiny that examples see is the submodule's commit, not the latest PyPI release. The
-`packages/py-shiny` submodule follows py-shiny `main`, so the bundled shiny is often a dev build
-(for example `1.9.1.dev30`).
+Only shiny is built from a git submodule, `packages/py-shiny` (`make packages`); its version is
+read from the submodule's source by the `Makefile`. So the Shiny that examples see is the
+submodule's commit, not the latest PyPI release. The submodule follows py-shiny `main` on purpose,
+so the bundled shiny is often a dev build (for example `1.9.1.dev30`).
+
+Every other package, htmltools, shinywidgets and faicons included, is a PyPI release pinned to an
+exact version in `shinylive_requirements.json`, with its sha256 in `shinylive_lock.json`. Prefer
+PyPI releases: build a package from a submodule only while you need unreleased code, for example
+to debug or test a fix before its release, and move it back to a PyPI pin once that is released.
+(htmltools, shinywidgets and faicons were submodules until they moved to PyPI pins.) To move a
+pin, edit its `version` and splice the entry from `_get_pypi_package_info(name, version)` into the
+lock. `make update_packages_lock` would also move every `"latest"` entry to its newest PyPI
+release, so use it only when that is wanted.
+`make check-packages` prints each bundled package next to its newest PyPI release and fails when a
+shiny-family package (shiny, htmltools, shinyswatch, shinywidgets, faicons, shinychat) is behind.
 
 That is the one shiny this build bundles, on the Pyodide in the `Makefile`. Each shiny version runs
 on exactly one Pyodide, so older shiny versions are not built here: the site reuses the Pyodide
@@ -109,8 +119,8 @@ Because the rules are keyed on that file name:
   `make packages`.
 - The lockfile records whatever version the wheel's metadata reports.
 
-`make submodules` also fetches full history and tags for py-shiny and py-shinywidgets, so
-version tooling that reads git tags can work in those checkouts.
+`make submodules` also fetches full history and tags for py-shiny, so version tooling that reads
+git tags can work in that checkout.
 
 ## libsass
 

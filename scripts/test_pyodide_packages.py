@@ -271,3 +271,66 @@ def test_retrieve_packages_copies_from_the_cache(
         name = f"p{i}-1.0-py3-none-any.whl"
         assert (out / name).read_bytes() == b"w%d" % i
         assert (cache / name).read_bytes() == b"w%d" % i
+
+
+# ---------------------------------------------------------------------------
+# check_packages: bundled versions against PyPI.
+# ---------------------------------------------------------------------------
+
+
+def _lock_with(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, versions: dict[str, tuple[str, str | None]]) -> None:
+    lock = {
+        name: {"name": name, "version": version, "url": url}
+        for name, (version, url) in versions.items()
+    }
+    path = tmp_path / "lock.json"
+    path.write_text(json.dumps(lock))
+    monkeypatch.setattr(pyodide_packages, "package_lock_file", path)
+
+
+def test_check_packages_fails_when_a_shiny_family_package_is_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _lock_with(tmp_path, monkeypatch, {"shinywidgets": ("0.8.2", "https://x/sw.whl")})
+    assert not pyodide_packages.check_packages(lambda name: "1.0.0")
+    assert "BEHIND" in capsys.readouterr().out
+
+
+def test_check_packages_lists_other_packages_behind_without_failing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _lock_with(tmp_path, monkeypatch, {"plotly": ("7.1.0", "https://x/plotly.whl")})
+    assert pyodide_packages.check_packages(lambda name: "7.2.0")
+    out = capsys.readouterr().out
+    assert "plotly" in out and "behind" in out
+
+
+def test_check_packages_compares_a_package_built_from_a_submodule(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A package built locally has no url in the lock.
+    _lock_with(tmp_path, monkeypatch, {"htmltools": ("0.6.0", None), "libsass": ("0.23.0", None)})
+    assert not pyodide_packages.check_packages(lambda name: "0.7.0")
+    out = capsys.readouterr().out
+    assert "htmltools" in out and "BEHIND" in out
+    assert "libsass" not in out
+
+
+def test_check_packages_accepts_a_dev_shiny_ahead_of_pypi(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The bundled shiny is built locally (url null) from py-shiny main.
+    _lock_with(tmp_path, monkeypatch, {"shiny": ("1.9.1.dev30", None)})
+    assert pyodide_packages.check_packages(lambda name: "1.9.0")
+
+
+def test_check_packages_skips_local_builds_other_than_shiny(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # libsass is a Pyodide build that is not on PyPI.
+    _lock_with(tmp_path, monkeypatch, {"libsass": ("0.23.0", None)})
+
+    def no_lookup(name: str) -> str:
+        raise AssertionError(f"looked up {name}")
+
+    assert pyodide_packages.check_packages(no_lookup)
