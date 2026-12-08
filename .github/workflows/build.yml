@@ -51,15 +51,7 @@ jobs:
 
       # unittest suites for the build scripts in scripts/ (lock writing, the
       # bundle check, the shiny version update).
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.11"
-
-      # The Makefile creates venv/, installs into it, and builds the local
-      # wheels with uv.
-      - name: Set up uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: ./.github/actions/setup-python-uv
 
       - name: Run build script tests
         run: make test-scripts
@@ -115,15 +107,9 @@ jobs:
 
       - uses: ./.github/actions/prefer-ubuntu-mirrors
 
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
+      - uses: ./.github/actions/setup-python-uv
         with:
           python-version: ${{ matrix.python-version }}
-
-      # The Makefile creates venv/, installs into it, and builds the local
-      # wheels with uv.
-      - name: Set up uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       # Needs no build, so it fails fast before the long `make all`.
       - name: Run build script tests
@@ -134,24 +120,7 @@ jobs:
         run: |
           make submodules
 
-      # The Pyodide of each earlier release in shiny_versions.json's
-      # python_releases comes from that release's archive (about 400 MB each).
-      # scripts/fetch_shiny_releases.py saves the finished folders in
-      # downloads/shiny-releases/, so the archives download only on a miss.
-      # The key follows python_releases and the script, so a change to either
-      # builds them again; other edits to shiny_versions.json reuse the cache.
-      - name: Key the shiny release folder cache
-        id: releases-key
-        run: |
-          echo "key=$(jq -c '.python_releases' shiny_versions.json | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache the shiny release folders
-        uses: actions/cache@v4
-        with:
-          path: |
-            downloads/shiny-releases
-            downloads/pyodide-lock-*.json
-          key: shiny-release-folders-${{ steps.releases-key.outputs.key }}-${{ hashFiles('scripts/fetch_shiny_releases.py') }}
+      - uses: ./.github/actions/cache-shiny-releases
 
       - name: Build shinylive
         env:
