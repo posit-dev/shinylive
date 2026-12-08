@@ -55,6 +55,26 @@ def worktree(tmp_path: Path) -> Path:
     return tree
 
 
+def test_unpacking_pyodide_marks_the_shared_tarball_used(
+    worktree: Path, tmp_path: Path
+) -> None:
+    cache = tmp_path / "shared"
+    _make(worktree, cache, "ai-link-downloads")
+    content = tmp_path / "content"
+    (content / "pyodide").mkdir(parents=True)
+    (content / "pyodide" / "pyodide.js").write_text("")
+    tarball = cache / "pyodide-test.tar.bz2"
+    subprocess.run(
+        ["tar", "-cjf", str(tarball), "-C", str(content), "pyodide"], check=True
+    )
+    os.utime(tarball, (0, 0))
+
+    # The tarball is already in the cache, so make does not download it.
+    _make(worktree, cache, "PYODIDE_VERSION=test", "build/shinylive/pyodide")
+    assert (worktree / "build" / "shinylive" / "pyodide" / "pyodide.js").exists()
+    assert tarball.stat().st_mtime > 0
+
+
 def _make(tree: Path, cache: Path, *targets: str) -> None:
     subprocess.run(
         ["make", "-f", str(ROOT / "Makefile"), *targets],

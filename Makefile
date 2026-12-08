@@ -219,6 +219,9 @@ $(DOWNLOAD_DIR)/$(PYODIDE_DIST_FILENAME):
 	scripts/cached_download.sh https://github.com/pyodide/pyodide/releases/download/$(PYODIDE_VERSION)/$(PYODIDE_DIST_FILENAME) $@
 
 $(BUILD_DIR)/shinylive/pyodide: $(DOWNLOAD_DIR)/$(PYODIDE_DIST_FILENAME)
+	# When the tarball is already in the shared cache, its download rule does not
+	# run, so mark it used here for `make ai-teardown`.
+	touch -c $<
 	mkdir -p $(BUILD_DIR)/shinylive/pyodide
 	# _check_listed_files_exist() in scripts/pyodide_packages.py skips the files
 	# excluded here. Keep the two in sync.
