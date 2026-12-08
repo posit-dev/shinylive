@@ -1,9 +1,9 @@
 [
-  { "name": "htmltools", "source": "local", "version": "latest" },
+  { "name": "htmltools", "source": "pypi", "version": "0.7.0" },
   { "name": "shiny", "source": "local", "version": "latest" },
-  { "name": "shinywidgets", "source": "local", "version": "latest" },
+  { "name": "shinywidgets", "source": "pypi", "version": "1.0.0" },
   { "name": "shinyswatch", "source": "pypi", "version": "latest" },
-  { "name": "faicons", "source": "local", "version": "latest" },
+  { "name": "faicons", "source": "pypi", "version": "0.2.2" },
   {
     "name": "mdit-py-plugins",
     "source": "pypi",

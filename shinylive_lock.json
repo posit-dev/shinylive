@@ -3,8 +3,8 @@
     "name": "htmltools",
     "version": "0.7.0",
     "filename": "htmltools-0.7.0-py3-none-any.whl",
-    "sha256": null,
-    "url": null,
+    "sha256": "92e5d06aeadb56e0ff63b236971bc58bb9cf6058c7235e3af57868e7bf113e1b",
+    "url": "https://files.pythonhosted.org/packages/2f/b2/bd9bfa6d77641bd3be57c7cd6ce10294d26db20cb9aedf19ac5d78845886/htmltools-0.7.0-py3-none-any.whl",
     "depends": [
       {"name": "typing-extensions", "specs": [[">=", "4.12.0"]]},
       {"name": "packaging", "specs": [[">=", "20.9"]]}
@@ -40,14 +40,15 @@
   },
   "shinywidgets": {
     "name": "shinywidgets",
-    "version": "0.8.2.post1.dev214",
-    "filename": "shinywidgets-0.8.2.post1.dev214-py3-none-any.whl",
-    "sha256": null,
-    "url": null,
+    "version": "1.0.0",
+    "filename": "shinywidgets-1.0.0-py3-none-any.whl",
+    "sha256": "d57aa306bf34bd8c75584d742209f8ff1e103546ce93cd36b2c92fa010531096",
+    "url": "https://files.pythonhosted.org/packages/5c/11/57e547af3d2d19e72a409847121c21ffb4ba77f392a3c7c287165fc9313f/shinywidgets-1.0.0-py3-none-any.whl",
     "depends": [
       {"name": "anywidget", "specs": []},
       {"name": "ipywidgets", "specs": [[">=", "8.1"]]},
       {"name": "jupyter-core", "specs": []},
+      {"name": "orjson", "specs": [[">=", "3.10.7"]]},
       {"name": "python-dateutil", "specs": [[">=", "2.8.2"]]},
       {"name": "shiny", "specs": [[">=", "1.9.0"]]}
     ],
@@ -75,8 +76,8 @@
     "name": "faicons",
     "version": "0.2.2",
     "filename": "faicons-0.2.2-py3-none-any.whl",
-    "sha256": null,
-    "url": null,
+    "sha256": "d45d7c2635b53582a3375c67d7e975a28a91d2c16ef5f6b5033b5cdd507224b6",
+    "url": "https://files.pythonhosted.org/packages/65/3c/1db1b0f878319bb227f35a0fca7cad64e1f528b518bcab1a708da305c86d/faicons-0.2.2-py3-none-any.whl",
     "depends": [
       {"name": "htmltools", "specs": [[">=", "0.1.4.9002"]]}
     ],
