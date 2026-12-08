@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import concurrent.futures
 import functools
 import hashlib
 import json
@@ -7,6 +8,7 @@ import os
 import re
 import shutil
 import sys
+import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -27,6 +29,12 @@ requirements_file = top_dir / "shinylive_requirements.json"
 package_lock_file = top_dir / "shinylive_lock.json"
 
 pyodide_dir = top_dir / "build" / "shinylive" / "pyodide"
+# Downloaded packages are kept here and copied into pyodide_dir. `make ai-setup`
+# makes downloads/ a link to a cache shared by every worktree.
+download_cache_dir = top_dir / "downloads" / "pyodide-packages"
+# Seconds a download may go without receiving data before it is retried.
+DOWNLOAD_TIMEOUT = 60
+DOWNLOAD_ATTEMPTS = 3
 pyodide_lock_json_file = pyodide_dir / "pyodide-lock.json"
 
 usage_info = f"""
@@ -588,6 +596,7 @@ def retrieve_packages():
 
     print(f"Copying packages to {os.path.relpath(pyodide_dir)}")
 
+    to_download: list[LockfilePackageInfo] = []
     for pkg_info in packages.values():
         destfile = os.path.join(pyodide_dir, pkg_info["filename"])
 
@@ -595,28 +604,70 @@ def retrieve_packages():
             srcfile = os.path.join(package_source_dir, pkg_info["filename"])
             print("  Copying " + os.path.relpath(srcfile))
             shutil.copyfile(srcfile, destfile)
-        else:
-            if os.path.exists(destfile):
-                print(f"  {destfile} already exists. Checking SHA256... ", end="")
-                if _sha256_file(destfile) == pkg_info["sha256"]:
-                    print("OK")
-                    continue
-                else:
-                    print("Mismatch! Downloading...")
+            _check_sha256(destfile, pkg_info)
+        elif not (
+            os.path.exists(destfile)
+            and _sha256_file(destfile) == pkg_info["sha256"]
+        ):
+            to_download.append(pkg_info)
 
-            print("  " + pkg_info["url"])
-            req = urllib.request.urlopen(pkg_info["url"])
-            with open(destfile, "b+w") as f:
-                f.write(req.read())
+    # Downloads wait on the network, so run several at once.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        for pkg_info, cached in zip(
+            to_download, pool.map(_fetch_cached, to_download)
+        ):
+            destfile = os.path.join(pyodide_dir, pkg_info["filename"])
+            shutil.copyfile(cached, destfile)
+            _check_sha256(destfile, pkg_info)
 
-        if pkg_info["sha256"] is not None:
-            sha256 = _sha256_file(destfile)
-            if sha256 != pkg_info["sha256"]:
-                raise Exception(
-                    f"SHA256 mismatch for {pkg_info['url']}.\n"
-                    + f"  Expected {pkg_info['sha256']}\n"
-                    + f"  Actual   {sha256}"
-                )
+
+def _check_sha256(destfile: str, pkg_info: LockfilePackageInfo) -> None:
+    if pkg_info["sha256"] is not None:
+        sha256 = _sha256_file(destfile)
+        if sha256 != pkg_info["sha256"]:
+            raise Exception(
+                f"SHA256 mismatch for {pkg_info['url']}.\n"
+                + f"  Expected {pkg_info['sha256']}\n"
+                + f"  Actual   {sha256}"
+            )
+
+
+def _fetch_cached(pkg_info: LockfilePackageInfo) -> Path:
+    """The package's file in the download cache, downloaded first if it is
+    missing or does not match the lockfile's SHA256."""
+    cached = download_cache_dir / pkg_info["filename"]
+    if cached.exists() and (
+        pkg_info["sha256"] is None or _sha256_file(str(cached)) == pkg_info["sha256"]
+    ):
+        # Mark it as used, so `make ai-teardown` keeps it.
+        cached.touch()
+        return cached
+    url = pkg_info["url"]
+    assert url is not None
+    print("  Downloading " + url)
+    _download_to(url, cached)
+    return cached
+
+
+def _download_to(url: str, dest: Path) -> None:
+    """Download `url` to `dest`. A stalled connection fails after
+    DOWNLOAD_TIMEOUT seconds and is retried. The file is written under another
+    name and renamed when complete, so `dest` is never a partial download, even
+    when two builds share the cache."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(f"{dest.name}.{os.getpid()}.{threading.get_ident()}.part")
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT) as response:
+                with open(part, "wb") as f:
+                    shutil.copyfileobj(response, f)
+            part.replace(dest)
+            return
+        except OSError as e:  # URLError and timeouts are OSErrors
+            part.unlink(missing_ok=True)
+            if attempt == DOWNLOAD_ATTEMPTS:
+                raise
+            print(f"  {url}: {e}; retrying ({attempt}/{DOWNLOAD_ATTEMPTS})")
 
 
 def _sha256_file(filename: str) -> str:

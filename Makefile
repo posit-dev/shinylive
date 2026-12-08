@@ -7,6 +7,7 @@
 	create_typeshed_json \
 	copy_pyright \
 	submodules submodules-pull submodules-pull-shiny submodules-pull-htmltools \
+	ai-setup ai-teardown ai-link-downloads \
 	buildjs watch serve \
 	packages \
 	clean-packages clean distclean \
@@ -23,6 +24,18 @@ SHINYLIVE_VERSION = $(shell node -p "require('./package.json').version")
 PYODIDE_VERSION = 314.0.7
 PYODIDE_DIST_FILENAME = pyodide-$(PYODIDE_VERSION).tar.bz2
 DOWNLOAD_DIR = ./downloads
+# The cache that `make ai-setup` links downloads/ to, so every worktree shares
+# one copy of each download. It sits next to the shinylive assets that the
+# Python and R shinylive packages keep in the same user cache folder; their
+# cleanup only removes `shinylive-<version>` folders.
+ifeq ($(shell uname),Darwin)
+SHINYLIVE_USER_CACHE ?= $(HOME)/Library/Caches/shinylive
+else
+SHINYLIVE_USER_CACHE ?= $(or $(XDG_CACHE_HOME),$(HOME)/.cache)/shinylive
+endif
+SHARED_DOWNLOAD_DIR ?= $(SHINYLIVE_USER_CACHE)/build-downloads
+# Days a shared download may go unused before `make ai-teardown` removes it.
+SHARED_DOWNLOAD_MAX_AGE = 90
 R_SHINY_VERSION = 1.13.0.8000
 # Where the per-minor R library images are published, as
 # $(R_SHINY_IMAGE_BASE_URL)/v<exact>/library.data.gz and library.js.metadata.
@@ -102,8 +115,34 @@ help:
 submodules:
 	git submodule init
 	git submodule update --depth=20
-	cd packages/py-shiny && git fetch --tags --unshallow
-	cd packages/py-shinywidgets && git fetch --tags --unshallow
+	# --unshallow fails on a full clone, as on a second run.
+	cd packages/py-shiny && git fetch --tags $$(test -f "$$(git rev-parse --git-dir)/shallow" && echo --unshallow)
+	cd packages/py-shinywidgets && git fetch --tags $$(test -f "$$(git rev-parse --git-dir)/shallow" && echo --unshallow)
+
+## Set up a worktree for coding agents: shared downloads, submodules, full build
+ai-setup: ai-link-downloads
+	$(MAKE) submodules
+	$(MAKE) all
+
+## Clean up a worktree before it is removed; keeps recently used shared downloads
+ai-teardown:
+	# Remove the link only, never the shared cache it points to.
+	if [ -L $(DOWNLOAD_DIR) ]; then rm $(DOWNLOAD_DIR); fi
+	rm -rf $(BUILD_DIR) $(DIST_DIR) $(SHINYLIVE_DIR)/py $(SHINYLIVE_DIR)/r \
+	  $(VENV) node_modules
+	# Builds touch the shared files they use, so these went unused.
+	if [ -d "$(SHARED_DOWNLOAD_DIR)" ]; then \
+	  find "$(SHARED_DOWNLOAD_DIR)" -type f -mtime +$(SHARED_DOWNLOAD_MAX_AGE) -delete; \
+	fi
+
+# Make downloads/ a link to the shared cache. Files already downloaded into a
+# real downloads/ folder move to the cache first.
+ai-link-downloads:
+	mkdir -p "$(SHARED_DOWNLOAD_DIR)"
+	if [ -d $(DOWNLOAD_DIR) ] && [ ! -L $(DOWNLOAD_DIR) ]; then \
+	  cp -Rn $(DOWNLOAD_DIR)/. "$(SHARED_DOWNLOAD_DIR)/" && rm -rf $(DOWNLOAD_DIR); \
+	fi
+	ln -sfn "$(SHARED_DOWNLOAD_DIR)" $(DOWNLOAD_DIR)
 
 ## Pull latest changes in git submodules
 submodules-pull:
@@ -169,9 +208,7 @@ $(BUILD_DIR)/shinylive/shiny_version_cases.json: shiny_version_cases.json
 	cp shiny_version_cases.json $(BUILD_DIR)/shinylive/
 
 $(DOWNLOAD_DIR)/$(PYODIDE_DIST_FILENAME):
-	mkdir -p $(DOWNLOAD_DIR)
-	cd $(DOWNLOAD_DIR) && \
-		curl --fail -L -O https://github.com/pyodide/pyodide/releases/download/$(PYODIDE_VERSION)/$(PYODIDE_DIST_FILENAME)
+	scripts/cached_download.sh https://github.com/pyodide/pyodide/releases/download/$(PYODIDE_VERSION)/$(PYODIDE_DIST_FILENAME) $@
 
 $(BUILD_DIR)/shinylive/pyodide: $(DOWNLOAD_DIR)/$(PYODIDE_DIST_FILENAME)
 	mkdir -p $(BUILD_DIR)/shinylive/pyodide
@@ -190,15 +227,19 @@ webr:
 	# shiny_versions.json.
 	rm -rf $(BUILD_DIR)/shinylive/webr/shiny-*
 ifeq ($(R_SHINY_IMAGE_BASE_URL),)
-	curl --fail -L https://github.com/r-wasm/shiny/releases/download/v$(R_SHINY_VERSION)/library.data.gz -o $(BUILD_DIR)/shinylive/webr/library.data.gz
-	curl --fail -L https://github.com/r-wasm/shiny/releases/download/v$(R_SHINY_VERSION)/library.js.metadata -o $(BUILD_DIR)/shinylive/webr/library.js.metadata
+	for f in library.data.gz library.js.metadata; do \
+	  scripts/cached_download.sh https://github.com/r-wasm/shiny/releases/download/v$(R_SHINY_VERSION)/$$f $(DOWNLOAD_DIR)/r-shiny-$(R_SHINY_VERSION)/$$f && \
+	  cp $(DOWNLOAD_DIR)/r-shiny-$(R_SHINY_VERSION)/$$f $(BUILD_DIR)/shinylive/webr/$$f || exit 1; \
+	done
 else
 	for minor in $(R_SHINY_MINORS); do \
 	  exact=$$(python3 -c "import json; print(json.load(open('shiny_versions.json'))['r']['$$minor'])"); \
 	  dir=$(BUILD_DIR)/shinylive/webr/shiny-$$minor; \
 	  mkdir -p $$dir; \
-	  curl --fail -L $(R_SHINY_IMAGE_BASE_URL)/v$$exact/library.data.gz -o $$dir/library.data.gz || exit 1; \
-	  curl --fail -L $(R_SHINY_IMAGE_BASE_URL)/v$$exact/library.js.metadata -o $$dir/library.js.metadata || exit 1; \
+	  for f in library.data.gz library.js.metadata; do \
+	    scripts/cached_download.sh $(R_SHINY_IMAGE_BASE_URL)/v$$exact/$$f $(DOWNLOAD_DIR)/r-shiny-image-$$exact/$$f && \
+	    cp $(DOWNLOAD_DIR)/r-shiny-image-$$exact/$$f $$dir/$$f || exit 1; \
+	  done; \
 	done
 	cp $(BUILD_DIR)/shinylive/webr/shiny-$(R_SHINY_NEWEST_MINOR)/library.data.gz $(BUILD_DIR)/shinylive/webr/library.data.gz
 	cp $(BUILD_DIR)/shinylive/webr/shiny-$(R_SHINY_NEWEST_MINOR)/library.js.metadata $(BUILD_DIR)/shinylive/webr/library.js.metadata
@@ -368,7 +409,8 @@ $(PACKAGE_DIR)/$(FAICONS_WHEEL): $(PYBIN) $(PACKAGE_DIR)/py-faicons
 
 $(PACKAGE_DIR)/$(LIBSASS_WHEEL): $(PYBIN)
 	rm -f $(PACKAGE_DIR)/libsass*.whl
-	curl --fail -L https://pkg.garrickadenbuie.com/libsass-python/$(LIBSASS_WHEEL) -o $(PACKAGE_DIR)/$(LIBSASS_WHEEL)
+	scripts/cached_download.sh https://pkg.garrickadenbuie.com/libsass-python/$(LIBSASS_WHEEL) $(DOWNLOAD_DIR)/$(LIBSASS_WHEEL)
+	cp $(DOWNLOAD_DIR)/$(LIBSASS_WHEEL) $(PACKAGE_DIR)/$(LIBSASS_WHEEL)
 
 # The lock file reads the local wheels from $(PACKAGE_DIR), and expects exactly one
 # wheel per package there. Building them first clears out older copies.
