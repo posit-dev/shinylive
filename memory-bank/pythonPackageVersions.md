@@ -20,8 +20,8 @@ PyPI releases: build a package from a submodule only while you need unreleased c
 to debug or test a fix before its release, and move it back to a PyPI pin once that is released.
 (htmltools, shinywidgets and faicons were submodules until they moved to PyPI pins.) To move a
 pin, edit its `version` and splice the entry from `_get_pypi_package_info(name, version)` into the
-lock; do not run `make update_packages_lock`
-([posit-dev/shinylive#233](https://github.com/posit-dev/shinylive/issues/233)).
+lock. `make update_packages_lock` would also move every `"latest"` entry to its newest PyPI
+release, so use it only when that is wanted.
 `make check-packages` prints each bundled package next to its newest PyPI release and fails when a
 shiny-family package (shiny, htmltools, shinyswatch, shinywidgets, faicons, shinychat) is behind.
 
