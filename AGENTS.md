@@ -6,7 +6,7 @@ Shinylive runs Shiny apps entirely in the browser: Python apps on Pyodide, R app
 
 ## Commands
 
-Setup (once): `make submodules`, then `make all` (downloads Pyodide and webR, builds wheels from the `packages/` submodules, copies the Pyodide of each earlier shinylive release listed in `shiny_versions.json`, checks the bundle against that file, builds everything). Python tooling lives in `venv/`, which `make` creates.
+Setup (once): `make submodules`, then `make all` (downloads Pyodide and webR, builds wheels from the `packages/` submodules, copies the Pyodide of each earlier shinylive release listed in `shiny_versions.json`, checks the bundle against that file, builds everything). Python tooling lives in `venv/`, which `make` creates. In a new worktree, `make ai-setup` does both and shares `downloads/` with every other worktree; `make ai-teardown` cleans up before the worktree is removed (Conductor runs both).
 
 - `make serve` / `make serve-r` — build, watch `src/`, and serve the Python / R site with live reload
 - `make buildjs` — rebuild only the JS from `src/` (`scripts/build.ts`, esbuild). `--prod` minifies, `--r` makes webR the default engine

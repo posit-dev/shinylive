@@ -1,9 +1,28 @@
 ---
 title: Build Pipeline
-description: What `make all`, `scripts/build.ts`, `make dist`, and `_shinylive` actually do, where Pyodide, webR, the Pyodide folders of earlier shinylive releases, and the per-shiny-version R library images come from, what `R_SHINY_IMAGE_BASE_URL` switches on, and how build/, site/, and _shinylive/ relate. Read before changing the Makefile or build.ts, bumping Pyodide or webR, or when a build output is missing or stale.
+description: What `make all`, `make ai-setup`/`ai-teardown` and the shared download cache, `scripts/build.ts`, `make dist`, and `_shinylive` actually do, where Pyodide, webR, the Pyodide folders of earlier shinylive releases, and the per-shiny-version R library images come from, what `R_SHINY_IMAGE_BASE_URL` switches on, and how build/, site/, and _shinylive/ relate. Read before changing the Makefile or build.ts, bumping Pyodide or webR, or when a build output is missing or stale.
 ---
 
 # Build Pipeline
+
+## Downloads and `make ai-setup`
+
+Every file the build downloads goes into `downloads/` first and is copied from there: the Pyodide
+tarball, the extra Pyodide packages (`downloads/pyodide-packages/`), the R library images
+(`downloads/r-shiny-<version>/`, `downloads/r-shiny-image-<exact>/`), the libsass wheel, and the
+earlier shinylive releases. Downloads go through `scripts/cached_download.sh` (Makefile) or
+`_download_to()` in `scripts/pyodide_packages.py`. Both stop a stalled transfer after 60 seconds
+and retry, write to a temp name and rename when complete (so a killed or parallel build never leaves
+a partial file), and touch a file they reuse.
+
+`make ai-setup` (what Conductor's setup script runs) makes `downloads/` a link to
+`$(SHINYLIVE_USER_CACHE)/build-downloads` (`~/Library/Caches/shinylive/` on macOS, the same folder
+the Python and R shinylive packages keep their assets in; their cleanup only removes
+`shinylive-<version>` folders), then runs `make submodules` and `make all`. So a new worktree
+downloads nothing another worktree already has. `make ai-teardown` (Conductor's archive script)
+removes the link (never the cache), the worktree's build output, `venv/` and `node_modules/`, and
+deletes shared files untouched for 90 days. CI does not use the link; it caches only
+`downloads/shinylive-*.tar.gz` and `downloads/pyodide-lock-*.json` (`ciAndRelease.md`).
 
 ## What `make all` does
 
