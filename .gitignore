@@ -1,6 +1,6 @@
 /venv/
 **/.venv/
-**/.DS_store/
+**/.DS_Store
 /node_modules/
 /packages/*.whl
 /dist/

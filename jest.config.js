@@ -19,9 +19,10 @@ module.exports = {
     customExportConditions: [""],
   },
 
-  // Only look inside src/. That keeps jest away from the Playwright specs and
-  // from anything under the build output directories.
-  roots: ["<rootDir>/src"],
+  // Only look inside src/, plus testing-helpers/ for the tests of the coverage
+  // report script. That keeps jest away from the Playwright specs and from
+  // anything under the build output directories.
+  roots: ["<rootDir>/src", "<rootDir>/testing-helpers"],
   testPathIgnorePatterns: ["/node_modules/", "<rootDir>/playwright/"],
 
   // Vendored third-party bundles. Neither is ours to test, and both are large.
@@ -56,9 +57,24 @@ module.exports = {
   // one branch and one function, so the branch and function percentages come
   // out meaningless. Statements would be accurate and would read as ~15%, which
   // mostly measures how much of src/ is React that `tests/` covers instead.
-  //
-  // No `coverageThreshold` either. Coverage is a signal on pull requests, not a
-  // gate; see the note in README.md.
+  coveragePathIgnorePatterns: ["/node_modules/", "<rootDir>/testing-helpers/"],
+
+  // Each file the tests load must reach this on its own; a glob key makes jest
+  // check every matching file rather than their total. CI fails below it and
+  // posts testing-helpers/coverage-below.js's report as a PR comment. The goal
+  // is still 100% (see AGENTS.md); this is the floor. Keep a single entry here:
+  // coverage-below.js reads it.
+  coverageThreshold: {
+    "./src/**/*.{ts,tsx}": {
+      statements: 85,
+      branches: 85,
+      functions: 85,
+      lines: 85,
+    },
+  },
+
+  // json-summary feeds testing-helpers/coverage-below.js.
+  coverageReporters: ["text", "lcov", "json-summary"],
 
   // esbuild resolves these at build time; jest has no loader for them.
   moduleNameMapper: {
