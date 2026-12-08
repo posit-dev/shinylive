@@ -71,7 +71,9 @@ deployed R site has one shiny version. Then, depending on the ref and event:
 `actions/deploy-pages` (environment `github-pages`, so posit-dev.github.io/shinylive).
 
 PRs run `test-unit` and `test-site`; `build` shows as skipped, and `pr-done.yml` counts a skipped
-check as passing.
+check as passing. `pr-done` waits 60 s for the other check runs to appear, then polls every 20 s.
+A job with `needs:` gets its check run only when its dependencies end, so `pr-done` can pass
+without seeing it; that is safe only while no such job runs on PRs.
 
 ## test-apps.yml
 
