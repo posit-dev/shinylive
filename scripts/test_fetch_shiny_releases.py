@@ -262,6 +262,10 @@ class SavedResultTest(unittest.TestCase):
         )
 
     def test_a_change_to_python_releases_builds_again(self):
+        # downloads/ is the cache shared across worktrees.
+        cache = self.root / "cache"
+        cache.mkdir()
+        self.downloads.symlink_to(cache)
         self._run(RELEASES)
         self._fresh_worktree()
         changed = {"1.9": {**RELEASES["1.9"], "release": "v0.10.17", "shiny": "1.9.1"}}
@@ -273,6 +277,14 @@ class SavedResultTest(unittest.TestCase):
         )
         # Both results stay saved, for worktrees on either list.
         self.assertEqual(len(list((self.downloads / "shiny-releases").iterdir())), 2)
+
+    def test_a_checkout_of_its_own_keeps_only_the_listed_saved_folder(self):
+        self._run(RELEASES)
+        changed = {"1.9": {**RELEASES["1.9"], "release": "v0.10.17", "shiny": "1.9.1"}}
+        self._run(changed)
+        saved = list((self.downloads / "shiny-releases").iterdir())
+        self.assertEqual(len(saved), 1)
+        self.assertEqual((saved[0] / "pyodide-lock-shiny-1.9.json").read_text(), "1.9.1")
 
 
 class RemoveUnusedStockLocksTest(unittest.TestCase):

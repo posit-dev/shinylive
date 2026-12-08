@@ -115,6 +115,17 @@ def save_result(dest: Path, saved: Path) -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def remove_unused_results(keep: set[Path]) -> None:
+    """Delete saved folders that the listed releases no longer use, so a
+    downloads/ that only this checkout uses does not keep growing."""
+    if downloads_shared() or not RESULTS.is_dir():
+        return
+    for old in RESULTS.iterdir():
+        if old not in keep:
+            print(f"Removing {old.relative_to(ROOT)}")
+            shutil.rmtree(old, ignore_errors=True)
+
+
 def remove_unused_stock_locks(pyodide_versions: set[str]) -> None:
     """Delete downloaded stock Pyodide locks that no listed release uses. The
     glob only matches these locks: the Makefile's other downloads are
@@ -297,15 +308,17 @@ def main() -> int:
             shutil.rmtree(old)
             stamp_path(old.name).unlink(missing_ok=True)
 
+    keep: set[Path] = set()
     for folder, minors in by_folder.items():
         dest = BUILD / folder
         stamp_file = stamp_path(folder)
         stamp = json.dumps({"format": STAMP_FORMAT, "releases": minors}, sort_keys=True)
+        saved = result_path(folder, stamp)
+        keep.add(saved)
         if dest.is_dir() and stamp_file.exists() and stamp_file.read_text() == stamp:
             print(f"{dest.relative_to(ROOT)} is up to date")
             continue
         shutil.rmtree(dest, ignore_errors=True)
-        saved = result_path(folder, stamp)
         if saved.is_dir():
             print(f"Copying {dest.relative_to(ROOT)} from {saved}")
             shutil.copytree(saved, dest)
@@ -326,6 +339,7 @@ def main() -> int:
         save_result(dest, saved)
         stamp_file.write_text(stamp)
     remove_archives()
+    remove_unused_results(keep)
     return 0
 
 
