@@ -85,9 +85,18 @@ def result_path(folder: str, stamp: str) -> Path:
     return RESULTS / f"{folder}-{key}"
 
 
+def downloads_shared() -> bool:
+    """True when downloads/ is the cache `make ai-setup` shares across
+    worktrees. Other worktrees, maybe on branches with other releases, use it
+    too, so builds do not prune it; `make ai-teardown` removes files by age."""
+    return DOWNLOADS.is_symlink()
+
+
 def remove_archives() -> None:
     """Delete release archives that earlier builds kept in downloads/. The
     finished folders are saved instead."""
+    if downloads_shared():
+        return
     for old in DOWNLOADS.glob("shinylive-*.tar.gz"):
         print(f"Removing {old.relative_to(ROOT)}")
         old.unlink()
@@ -110,6 +119,8 @@ def remove_unused_stock_locks(pyodide_versions: set[str]) -> None:
     """Delete downloaded stock Pyodide locks that no listed release uses. The
     glob only matches these locks: the Makefile's other downloads are
     pyodide-<version>.tar.bz2 archives."""
+    if downloads_shared():
+        return
     keep = {stock_lock_name(v) for v in pyodide_versions}
     for old in DOWNLOADS.glob("pyodide-lock-*.json"):
         if old.name not in keep:
@@ -149,16 +160,20 @@ def _download_stock_lock(pyodide_version: str) -> dict[str, Any]:
     """Stock Pyodide's lock, downloaded into downloads/ once. A saved copy
     (perhaps from the CI cache) is checked again when read."""
     dest = DOWNLOADS / stock_lock_name(pyodide_version)
-    if not dest.exists():
+    if dest.exists():
+        # Mark it as used, so `make ai-teardown` keeps it.
+        os.utime(dest)
+    else:
         DOWNLOADS.mkdir(exist_ok=True)
         url = CDN_URL.format(version=pyodide_version) + "pyodide-lock.json"
         print(f"Downloading {url}")
         with urllib.request.urlopen(url, timeout=600) as response:
             data = response.read()
         check_stock_lock(json.loads(data), pyodide_version)
-        part = dest.with_suffix(".part")
+        # A name of its own, since another build may download it too.
+        part = dest.with_name(f"{dest.name}.{os.getpid()}.part")
         part.write_bytes(data)
-        part.rename(dest)
+        part.replace(dest)
     lock = json.loads(dest.read_text())
     check_stock_lock(lock, pyodide_version)
     return lock

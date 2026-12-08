@@ -1,6 +1,8 @@
 """Run with: make test-scripts"""
 
+import io
 import json
+import os
 import shutil
 import tempfile
 import unittest
@@ -320,6 +322,71 @@ class CheckStockLockTest(unittest.TestCase):
             with unittest.mock.patch.object(fsr, "DOWNLOADS", downloads):
                 with self.assertRaises(SystemExit):
                     fsr._download_stock_lock("0.27.7")
+
+
+class SharedDownloadsTest(unittest.TestCase):
+    """When downloads/ links to the cache shared across worktrees."""
+
+    def _shared(self, tmp: str) -> tuple[Path, Path]:
+        root = Path(tmp)
+        cache = root / "cache"
+        cache.mkdir()
+        (root / "downloads").symlink_to(cache)
+        return root, root / "downloads"
+
+    def test_builds_do_not_prune_the_shared_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, downloads = self._shared(tmp)
+            names = ["pyodide-lock-0.26.0.json", "shinylive-0.10.16.tar.gz"]
+            for name in names:
+                (downloads / name).write_bytes(b"x")
+            with (
+                unittest.mock.patch.object(fsr, "ROOT", root),
+                unittest.mock.patch.object(fsr, "DOWNLOADS", downloads),
+            ):
+                fsr.remove_unused_stock_locks({"0.27.7"})
+                fsr.remove_archives()
+            self.assertEqual(sorted(p.name for p in downloads.iterdir()), names)
+
+    def test_a_saved_stock_lock_is_marked_used(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, downloads = self._shared(tmp)
+            lock = downloads / fsr.stock_lock_name("0.27.7")
+            lock.write_text(
+                json.dumps({"info": {"version": "0.27.7"}, "packages": {"a": {}}})
+            )
+            os.utime(lock, (0, 0))
+            with unittest.mock.patch.object(fsr, "DOWNLOADS", downloads):
+                fsr._download_stock_lock("0.27.7")
+            self.assertGreater(lock.stat().st_mtime, 0)
+
+    def test_a_stock_lock_download_ignores_another_builds_part_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            downloads = Path(tmp)
+            lock = downloads / fsr.stock_lock_name("0.27.7")
+            data = json.dumps({"info": {"version": "0.27.7"}, "packages": {"a": {}}})
+            # Another build downloads the same lock at the same time. Right
+            # after this build writes its part file, the other build renames
+            # its own part file, `<lock>.part`, into place.
+            other_part = lock.with_suffix(".part")
+            real_write = Path.write_bytes
+
+            def write_then_race(path: Path, content: bytes) -> int:
+                n = real_write(path, content)
+                if other_part.exists():
+                    other_part.rename(lock)
+                return n
+
+            with (
+                unittest.mock.patch.object(fsr, "DOWNLOADS", downloads),
+                unittest.mock.patch.object(
+                    fsr.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(data.encode())
+                ),
+                unittest.mock.patch.object(Path, "write_bytes", write_then_race),
+            ):
+                lock_json = fsr._download_stock_lock("0.27.7")
+            self.assertEqual(lock_json["info"]["version"], "0.27.7")
+            self.assertEqual(sorted(p.name for p in downloads.iterdir()), [lock.name])
 
 
 if __name__ == "__main__":
