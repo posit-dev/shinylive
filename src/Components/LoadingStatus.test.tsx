@@ -1,13 +1,12 @@
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { renderToStaticMarkup } from "react-dom/server";
 import { act } from "react-dom/test-utils";
 import type { AppStage, LoadStatus } from "../load-status";
 import { loadStatusStore, resetLoadStatusStores } from "../load-status";
 import {
+  countText,
   LoadingStatus,
   progressFraction,
-  StageLine,
   stageText,
 } from "./LoadingStatus";
 
@@ -45,13 +44,10 @@ describe("stageText", () => {
     [status("ready"), "Starting app…"],
     [status("ready", "shiny-import"), "Starting Shiny…"],
     [status("ready", "requirements"), "Installing requirements…"],
-    [
-      status("ready", "requirements", 1, 3),
-      "Installing requirements (1 of 3)…",
-    ],
+    // The count is not part of the stage text; see countText.
+    [status("ready", "requirements", 1, 3), "Installing requirements…"],
     [status("ready", "packages"), "Loading packages…"],
-    [status("ready", "packages", 3, 7), "Loading packages (3 of 7)…"],
-    [status("ready", "packages", 7, 7), "Loading packages…"],
+    [status("ready", "packages", 3, 7), "Loading packages…"],
     [status("ready", "app-run"), "Running app.py…"],
     [status("failed"), "Loading…"],
   ])("%o -> %s", (s, expected) => {
@@ -68,6 +64,22 @@ describe("stageText", () => {
     [status("failed"), "Loading…"],
   ])("R: %o -> %s", (s, expected) => {
     expect(stageText("r", s)).toBe(expected);
+  });
+});
+
+describe("countText", () => {
+  test.each([
+    [status("ready", "requirements", 1, 3), "(1 of 3)"],
+    [status("ready", "packages", 3, 7), "(3 of 7)"],
+    // All done, or nothing started: no count.
+    [status("ready", "packages", 7, 7), ""],
+    [status("ready", "packages"), ""],
+    // Steps without downloads show no count, even with leftover numbers.
+    [status("ready", "shiny-import", 3, 7), ""],
+    [status("ready", "app-run", 3, 7), ""],
+    [status("engine-start", null, 3, 7), ""],
+  ])("%o -> %s", (s, expected) => {
+    expect(countText(s)).toBe(expected);
   });
 });
 
@@ -90,6 +102,8 @@ describe("LoadingStatus", () => {
 
   const shownText = () =>
     container.querySelector(".loading-stage")?.textContent ?? null;
+  const shownCount = () =>
+    container.querySelector(".loading-count")?.textContent ?? null;
 
   test("shows the stage at once, with no delay", () => {
     loadStatusStore("r").set("engine-download");
@@ -116,28 +130,32 @@ describe("LoadingStatus", () => {
     act(() => jest.advanceTimersByTime(100));
     expect(announced()).toBe("Loading packages…");
     jest.useRealTimers();
-    // The visible line has the count, but screen readers skip it.
+    // The count shows on its own line under the step, and screen readers
+    // skip both.
     const line = container.querySelector(".loading-stage");
-    expect(line?.textContent).toBe("Loading packages (3 of 4)…");
+    expect(line?.textContent).toBe("Loading packages…");
     expect(line?.getAttribute("aria-hidden")).toBe("true");
+    const count = container.querySelector(".loading-count");
+    expect(count?.textContent).toBe("(3 of 4)");
+    expect(count?.getAttribute("aria-hidden")).toBe("true");
+    expect(line?.nextElementSibling).toBe(count);
   });
 
-  test("R shows one plain line and no progress bar", () => {
+  test("R shows one line and no progress bar", () => {
     loadStatusStore("r").set("ready");
     act(() => root.render(<LoadingStatus engine="r" />));
     expect(container.querySelector('[role="progressbar"]')).toBeNull();
-    expect(container.querySelector(".loading-stage-lead")).toBeNull();
-    const line = container.querySelector(".loading-stage");
-    expect(line?.classList.contains("loading-stage-plain")).toBe(true);
-    expect(line?.textContent).toBe("Loading packages and starting app…");
+    expect(shownText()).toBe("Loading packages and starting app…");
+    expect(shownCount()).toBeNull();
   });
 
-  test("Python shows the bar and the split line", () => {
+  test("Python shows the bar and the whole step text as one line", () => {
     act(() => root.render(<LoadingStatus engine="python" />));
     expect(container.querySelector('[role="progressbar"]')).not.toBeNull();
-    expect(container.querySelector(".loading-stage-lead")?.textContent).toBe(
-      "Downloading",
-    );
+    const line = container.querySelector(".loading-stage");
+    expect(line?.textContent).toBe("Downloading Python…");
+    // No inner parts: the line is plain text.
+    expect(line?.children.length).toBe(0);
   });
 
   test("follows stage and package changes as they happen", () => {
@@ -148,38 +166,12 @@ describe("LoadingStatus", () => {
     expect(shownText()).toBe("Starting Shiny…");
     act(() => store.setAppStage("packages", 1));
     act(() => store.setPackageDownloads({ started: 4, finished: 1 }));
-    expect(shownText()).toBe("Loading packages (1 of 4)…");
+    expect(shownText()).toBe("Loading packages…");
+    expect(shownCount()).toBe("(1 of 4)");
     act(() => store.setPackageDownloads({ started: 4, finished: 4 }));
+    expect(shownCount()).toBeNull();
     act(() => store.setAppStage("app-run", 1));
     expect(shownText()).toBe("Running app.py…");
-  });
-});
-
-describe("StageLine", () => {
-  const parts = (text: string) => {
-    const div = document.createElement("div");
-    div.innerHTML = renderToStaticMarkup(<StageLine text={text} />);
-    return {
-      lead: div.querySelector(".loading-stage-lead")?.textContent,
-      rest: div.querySelector(".loading-stage-rest")?.textContent,
-      whole: div.querySelector(".loading-stage")?.textContent,
-    };
-  };
-
-  test("splits at the first space and keeps the full sentence", () => {
-    expect(parts("Loading packages (3 of 7)…")).toEqual({
-      lead: "Loading",
-      rest: "packages (3 of 7)…",
-      whole: "Loading packages (3 of 7)…",
-    });
-  });
-
-  test("centres a single word instead of splitting it", () => {
-    expect(parts("Loading…")).toEqual({
-      lead: undefined,
-      rest: undefined,
-      whole: "Loading…",
-    });
   });
 });
 
@@ -276,6 +268,7 @@ describe("several apps on one page", () => {
     expect(stageText("python", many(status("ready", "packages", 3, 7)))).toBe(
       "Starting app…",
     );
+    expect(countText(many(status("ready", "packages", 3, 7)))).toBe("");
     expect(progressFraction(many(status("ready", "packages")))).toBe(1);
   });
 

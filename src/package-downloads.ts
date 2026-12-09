@@ -1,5 +1,5 @@
 // Counts package downloads (wheels and shared-library zips) made through
-// fetch, so the loading screen can show "Loading packages (3 of 7)…".
+// fetch, so the loading screen can show "(3 of 7)" under "Loading packages…".
 //
 // Pyodide reports only "Loading a, b, c" before and "Loaded a, b, c" after a
 // batch, nothing per package, so the count comes from fetch instead. It also

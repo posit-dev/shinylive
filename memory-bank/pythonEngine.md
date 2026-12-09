@@ -195,16 +195,16 @@ traceback both in the terminal and in the Viewer error.
   `ready` the text follows the app start step (`appStage` in the store): "Starting Shiny…"
   (`import shiny`, about a second on a fresh engine), "Installing requirements…" (only with a
   requirements.txt), "Loading packages…", then "Running app.py…" (the app's own imports, often the
-  longest). The two download steps add "(3 of 7)" while downloads are in flight. `_start_app`
+  longest). The two download steps show "(3 of 7)" on a second line while downloads are in flight. `_start_app`
   reports each step through `_report_app_stage`, which calls `js.shinyliveAppStage` (defined by
   the worker, which posts an `appStage` non-reply message); on a main-thread Pyodide the function
   is absent and the text stays "Starting app…". R reports no steps; its `ready` text stays
   "Loading packages and starting app…", since R's `.start_app` installs any missing R packages
   (`webr::install`). After the app starts the screen hides, before the app page has connected
   and drawn its first outputs.
-  For Python, `StageLine` splits the text at its first space into two equal grid columns that meet
-  under the centre of the animation, so the line does not jump sideways as the text changes. R
-  shows one plain centred line and no progress bar.
+  The stage text is one centred line. For Python, `countText` puts the count on its own line
+  under it, so the stage text does not shift sideways as the count changes. R shows no
+  progress bar and no count.
   For Python, a thin bar sits between the animation and the text. `progressFraction` gives each
   step a share (`STEPS`, from step times measured on a cached load), and the two download
   steps fill their share by count. The last step (running the app) has no share, so reaching it

@@ -6,7 +6,6 @@ for how to watch one in a browser.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterator
 from typing import cast
 
@@ -260,15 +259,11 @@ def test_slow_load_announces_its_stages(
     mounted = next(entry for entry in log if entry["wrapper"])
     assert mounted["text"] == f"Downloading {label}…", mounted
 
-    # The order stages appeared in, with download counts such as " (3 of 7)"
-    # removed and repeats dropped -- the recording is a log of every DOM
-    # mutation, so the same stage text shows up on more than one entry in a
-    # row.
-    seen = [
-        re.sub(r" \(\d+ of \d+\)", "", entry["text"])
-        for entry in log
-        if entry["text"] is not None
-    ]
+    # The order stages appeared in, with repeats dropped -- the recording is a
+    # log of every DOM mutation, so the same stage text shows up on more than
+    # one entry in a row. Download counts such as "(3 of 7)" sit on their own
+    # line, outside the stage text.
+    seen = [entry["text"] for entry in log if entry["text"] is not None]
     stages = [text for i, text in enumerate(seen) if i == 0 or text != seen[i - 1]]
     if engine == "r":
         # R reports no app steps.
