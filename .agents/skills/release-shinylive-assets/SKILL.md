@@ -67,14 +67,18 @@ git fetch origin --tags
 git log --oneline "$(gh release view --repo posit-dev/shinylive --json tagName -q .tagName)"..origin/main
 ```
 
-**The version number decides who gets the release right away.** py-shinylive
-(`shinylive/_version/__init__.py`) and r-shinylive (`R/version.R`) set
-`SHINYLIVE_ASSETS_VERSION_DEFAULT` to a series such as `"0.10.*"`, and pick up every patch
-release in that series **without a package release**. Check the current values:
+**The version number decides who gets the release without a package release.** The `main`
+branches of py-shinylive (`shinylive/_version/__init__.py`) and r-shinylive (`R/version.R`) set
+`SHINYLIVE_ASSETS_VERSION_DEFAULT` to a series such as `"0.10.*"`, and a package released from
+them picks up every later patch release in that series. Older releases pin one exact version
+(`SHINYLIVE_ASSETS_VERSION`): py-shinylive 0.8.13 pins `0.10.16`, and r-shinylive 0.5.0 pins
+`0.10.12`. Check both `main` and the latest release of each:
 
 ```bash
 gh api repos/posit-dev/py-shinylive/contents/shinylive/_version/__init__.py --jq .content | base64 -d | grep ASSETS
 gh api repos/posit-dev/r-shinylive/contents/R/version.R --jq .content | base64 -d | grep ASSETS
+curl -s https://pypi.org/pypi/shinylive/json | jq -r .info.version
+curl -s https://crandb.r-pkg.org/shinylive | jq -r .Version
 ```
 
 - **Patch** (`0.10.16` → `0.10.17`): only for changes that are safe to reach every export and
@@ -254,8 +258,9 @@ If the release job fails: fix it, delete the release and the tag, and redo Phase
   which leaves its run waiting for approval with zero jobs, so `gh pr checks` looks empty;
   compare `gh run list --json headSha,status,conclusion` with the PR head, and approve the
   waiting run. Merging does not reach users: R users get it at the next CRAN release. Say so.
-- For a patch release in the current series, users get it with no package change; still move
-  the fallback version.
+- For a patch release in the current series, users of a package released with that series get
+  it with no package change; users of an older release that pins one exact version do not.
+  Still move the fallback version.
 - If the release went with a py-shiny release, the `py-shiny-release` skill's later phases
   (the py-shiny docs extras and py-shiny-site's exact `shinylive==` pin) follow from here.
 
