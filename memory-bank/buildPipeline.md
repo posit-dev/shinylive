@@ -1,9 +1,46 @@
 ---
 title: Build Pipeline
-description: What `make all`, `scripts/build.ts`, `make dist`, and `_shinylive` actually do, where Pyodide, webR, the Pyodide folders of earlier shinylive releases, and the per-shiny-version R library images come from, what `R_SHINY_IMAGE_BASE_URL` switches on, and how build/, site/, and _shinylive/ relate. Read before changing the Makefile or build.ts, bumping Pyodide or webR, or when a build output is missing or stale.
+description: What `make all`, `make ai-setup`/`ai-teardown` and the shared download cache, `scripts/build.ts`, `make dist`, and `_shinylive` actually do, where Pyodide, webR, the Pyodide folders of earlier shinylive releases, and the per-shiny-version R library images come from, what `R_SHINY_IMAGE_BASE_URL` switches on, and how build/, site/, and _shinylive/ relate. Read before changing the Makefile or build.ts, bumping Pyodide or webR, or when a build output is missing or stale.
 ---
 
 # Build Pipeline
+
+## Downloads and `make ai-setup`
+
+Every file the build downloads goes into `downloads/` first and is copied from there: the Pyodide
+tarball, the extra Pyodide packages (`downloads/pyodide-packages/`), the R library images
+(`downloads/r-shiny-<version>/`, `downloads/r-shiny-image-<exact>/`), and the libsass wheel. The
+earlier shinylive releases are the exception: their archives (about 400 MB each) go to a temp
+folder and are deleted, and the finished `pyodide-<version>/` folder is saved instead, in
+`downloads/shiny-releases/<folder>-<key>/`, keyed by a hash of that folder's `python_releases`
+entries and the script's `STAMP_FORMAT`. Downloads go through `scripts/cached_download.sh` (Makefile) or
+`_download_to()` in `scripts/pyodide_packages.py`. Both stop a stalled transfer after 60 seconds
+and retry, write to a temp name and rename when complete (so a killed or parallel build never leaves
+a partial file), and touch a file they reuse.
+
+`make ai-setup` (what Conductor's setup script runs) makes `downloads/` a link to
+`$(SHINYLIVE_USER_CACHE)/build-downloads` (`~/Library/Caches/shinylive/` on macOS, the same folder
+the Python and R shinylive packages keep their assets in; their cleanup only removes
+`shinylive-<version>` folders). It then checks out the submodules from bare mirrors in
+`$(SHINYLIVE_USER_CACHE)/git-mirrors` (`scripts/submodules_from_mirrors.sh`: only new commits come
+from GitHub, with full history and tags, and `--dissociate` so the checkout does not need the
+mirror). Mirrors fetch only branches and tags, not GitHub's `refs/pull/*`; a mirror made earlier
+with `git clone --mirror` is switched over on the next run. It then runs `make all`. So a new
+worktree downloads nothing another worktree already has.
+
+Builds touch the shared files they reuse, so a file's time shows when it was last used. The
+Pyodide tarball is the exception: every worktree's `build/shinylive/pyodide` is compared with its
+time, so touching it would make the other worktrees unpack Pyodide again. While `downloads/` is the
+shared link, `scripts/fetch_shiny_releases.py` does not prune it, since worktrees on other branches
+may list other releases; in a `downloads/` of its own it removes stock locks and saved release
+folders that `python_releases` no longer uses.
+
+`make ai-teardown` (Conductor's archive script) removes the link (never the cache), the worktree's
+build output, `venv/` and `node_modules/`, and deletes shared files untouched for 90 days (a saved
+release folder is removed whole, by the folder's time). It always keeps the Pyodide tarball of the
+worktree's own `PYODIDE_VERSION`, since that file is never touched. It never prunes the git
+mirrors. CI does not use the link; it caches only `downloads/shiny-releases` and
+`downloads/pyodide-lock-*.json` (`ciAndRelease.md`).
 
 ## What `make all` does
 
@@ -30,7 +67,7 @@ bottom:
 6. `pyodide_js` — copies `pyodide.mjs` to `src/pyodide/pyodide.js`, plus `pyodide.d.ts` and
    `ffi.d.ts`. These three files are tracked in git, so a Pyodide bump shows up as a diff in
    `src/pyodide/`. `scripts/build.ts` bundles them into the app and worker.
-7. `pyodide_packages_local` — copies the htmltools, shiny, shinywidgets, faicons, and libsass
+7. `pyodide_packages_local` — copies the shiny and libsass
    wheels from `packages/` into `build/shinylive/pyodide/`. Each copy depends on the wheel in
    `packages/`, so a missing wheel is built (or, for libsass, downloaded) here.
 8. `update_packages_lock_local` — refreshes the local entries in `shinylive_lock.json`.
@@ -41,8 +78,10 @@ bottom:
     `pyodide/pyodide-lock.json`. See `pythonPackageVersions.md`.
 11. `shiny_releases` — `scripts/fetch_shiny_releases.py` copies the Pyodide of each
     `python_releases` entry into `build/shinylive/pyodide-<pyodide>/`, with one
-    `pyodide-lock-shiny-<minor>.json` per release (downloads `shinylive-<version>.tar.gz` into
-    `downloads/` the first time). See `pythonPackageVersions.md`.
+    `pyodide-lock-shiny-<minor>.json` per release. It copies a saved folder from
+    `downloads/shiny-releases/` when one matches `python_releases`; otherwise it downloads each
+    `shinylive-<version>.tar.gz` to a temp folder, builds the folder, and saves it. See
+    `pythonPackageVersions.md`.
 12. `check_shiny_bundle` — `scripts/check_shiny_bundle.py` (run as
     `python3 -m scripts.check_shiny_bundle`, since it imports from `scripts/`) checks the locks and files (and, with
     `R_SHINY_IMAGE_BASE_URL` set, the per-minor images) against `shiny_versions.json`, and fails
@@ -69,8 +108,7 @@ no `webr/shiny-<minor>/` images.
 ## What `make all` does not do
 
 - `make submodules` — must be run first, or the wheel versions come out empty.
-- `make packages` — runs `clean-packages` and rebuilds the htmltools, shiny, shinywidgets, and
-  faicons wheels.
+- `make packages` — runs `clean-packages` and rebuilds the shiny wheel.
   `make all` only builds a wheel when the file for the current version is missing, so new
   submodule code with an unchanged version keeps the old wheel. Run `make packages` after
   updating a submodule.
@@ -78,11 +116,11 @@ no `webr/shiny-<minor>/` images.
   `StaticFiles` (`shiny/http_staticfiles.py`) strips that prefix with an unescaped regex, so
   a `+` in a version (such as a local part, `+g<sha>`) made every file 404 (widgets render
   blank). `_set_static_files_route_path()` in `src/hooks/usePyodide.tsx` works around this
-  by setting `scope["route_path"]`, which that class uses instead of the regex. The
-  shinywidgets Makefile rule still builds its wheel without the local part, by setting
-  `SETUPTOOLS_SCM_PRETEND_VERSION` (computed with `setuptools_scm`, in
-  `requirements-dev.txt`), as py-shiny does with `local_scheme = "no-local-version"`. Keep
-  it: the version is in the wheel's file name, Pyodide fetches the wheel with a raw `+` in
+  by setting `scope["route_path"]`, which that class uses instead of the regex. A locally
+  built wheel must still have no local part: py-shiny drops it with
+  `local_scheme = "no-local-version"`. If you build another package from a submodule while
+  debugging, drop it too, for example by setting `SETUPTOOLS_SCM_PRETEND_VERSION` (computed with
+  `setuptools_scm`, in `requirements-dev.txt`), as the old shinywidgets rule did. The version is in the wheel's file name, Pyodide fetches the wheel with a raw `+` in
   the URL, and shinylive.io is served from S3, which reads a raw `+` in a path as a space
   (see rust-lang/crates.io#4891), so the wheel would not be found. Python versions allow
   letters such as a commit hash only after `+`, so the hash cannot be kept another way.

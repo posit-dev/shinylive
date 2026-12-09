@@ -11,7 +11,7 @@ Code for deploying Shiny applications that will run completely in the browser, u
 
 ## Prerequisites
 
-Building Shinylive requires NodeJS.
+Building Shinylive requires NodeJS and [uv](https://docs.astral.sh/uv/getting-started/installation/), which `make` uses to create the Python virtual environment in `venv/`.
 
 ## Build instructions
 
@@ -74,7 +74,7 @@ buildjs-r              Build JS resources with webR as the default engine
 buildjs-prod-r         Build JS resources for production with webR as the default engine
 serve-prod-r           Build JS resources for production and serve site with webR as the default engine
 serve-r                Build JS resources and serve site with webR as the default engine
-packages               Build htmltools, shiny, and shinywidgets wheels
+packages               Build the shiny wheel from the py-shiny submodule
 update_packages_lock   Update the shinylive_lock.json file, based on shinylive_requirements.json
 update_packages_lock_local Update the shinylive_lock.json file, but with local packages only
 retrieve_packages      Download packages in shinylive_lock.json from PyPI
@@ -129,7 +129,7 @@ make test-unit-coverage
 
 The run prints a note under the table saying what the figures cover, because the number on its own is easy to misread -- see below.
 
-On a pull request, CI posts the same report as a comment, with a per-file comparison against the base branch and annotations on uncovered lines you touched. It is a signal, not a gate: there is no threshold, and a drop will not fail the build.
+Each file the tests load must reach 85% on its own for statements, branches, functions, and lines (`coverageThreshold` in `jest.config.js`). Below that, the run fails, locally and in CI. On a pull request, CI then posts a comment listing the files and metrics below the threshold, and deletes it once they are fixed. When every file meets the threshold there is no comment. 85% is the floor; the aim is still 100% (see `AGENTS.md`).
 
 To exclude a line that can't be reached -- a defensive branch the types rule out, say -- mark it in the source:
 
@@ -142,7 +142,7 @@ if (thisCannotHappen) {
 
 Note the dialect. Coverage runs through v8, so it honours c8's `/* c8 ignore next */` and `/* v8 ignore next */` (plus `start`/`stop` to bracket a region), and _not_ istanbul's `/* istanbul ignore next */`, which is silently ignored. It has to be a `/* */` block comment; `//` does not work.
 
-Read the number for its direction, not its size. Coverage is collected only for the files the tests load, so the total moves as files enter and leave the suite -- the per-file deltas are the reliable part. It also says nothing about the roughly 85% of `src/` that is React, the editor and the engine proxies, which the app tests below cover instead.
+Coverage is collected only for the files the tests load, so the total moves as files enter and leave the suite. That is why the threshold applies to each file, not the total. It also says nothing about the roughly 85% of `src/` that is React, the editor and the engine proxies, which the app tests below cover instead.
 
 ### App tests (pytest driving Playwright)
 
@@ -179,7 +179,7 @@ make update_packages_lock
 
 `shiny_versions.json` lists the shiny versions an app can pick, for each language. The build, the runtime and the version picker all read this file.
 
-- Python: each shiny version runs on exactly one Pyodide. The build bundles one py-shiny, built from the `packages/py-shiny` submodule (py-shiny's `main` branch), on the Pyodide set in the `Makefile`. A dev build is listed under the next minor version, since it is the next release in the making (`1.9.1.dev30` is listed as `1.10`). Older versions come from earlier shinylive releases, listed by hand in `python_releases` (minor version, release tag, shiny version, Pyodide version, Python version). `make shiny_releases` (part of `make all`) downloads each release's `shinylive-<version>.tar.gz` into `downloads/` and copies its Pyodide files into `build/shinylive/pyodide-<pyodide version>/`. These folders are for the site only: `make dist` leaves them out, so exports and Quarto have only the bundled shiny. When main moves past a released py-shiny, add that shinylive release to `python_releases`.
+- Python: each shiny version runs on exactly one Pyodide. The build bundles one py-shiny, built from the `packages/py-shiny` submodule (usually py-shiny's `main` branch, or a release tag such as `v1.9.0` when the site should show no dev version), on the Pyodide set in the `Makefile`. A dev build is listed under the next minor version, since it is the next release in the making (`1.9.1.dev30` is listed as `1.10`). Older versions come from earlier shinylive releases, listed by hand in `python_releases` (minor version, release tag, shiny version, Pyodide version, Python version). `make shiny_releases` (part of `make all`) downloads each release's `shinylive-<version>.tar.gz` into `downloads/` and copies its Pyodide files into `build/shinylive/pyodide-<pyodide version>/`. These folders are for the site only: `make dist` leaves them out, so exports and Quarto have only the bundled shiny. When main moves past a released py-shiny, add that shinylive release to `python_releases`.
 - R: the newest patch release of each of the last five minor versions on CRAN. `make update_shiny_versions` recomputes them, and the "Update shiny versions" workflow does the same weekly and opens a pull request. Only a manual run of that workflow also pulls py-shiny's `main` and rebuilds the lock.
 
 The R versions are available only in a bundle built with `R_SHINY_IMAGE_BASE_URL` set (see the `Makefile`): the build then downloads one webR library image per bundled R shiny minor version. With it empty (the default), the bundle has a single R library image, and every R app runs on it with no version picker.
@@ -198,11 +198,8 @@ This an overview of some of the important files and directories in this project.
 │       ├── pyodide        # Pyodide with the bundled shiny.
 │       └── pyodide-*      # Pyodide of earlier releases, with one pyodide-lock-shiny-<minor>.json per shiny minor (site only).
 ├── examples               # Shiny app examples used in Examples browser
-├── packages               # Git submodules for htmltools, shiny, shinywidgets, and faicons.
-│   ├── py-faicons         #   Used for building wheel files for shinylive.
-│   ├── py-htmltools
-│   ├── py-shiny
-│   └── py-shinywidgets    #   Used for building wheel files for shinylive.
+├── packages               # Git submodule for py-shiny, used to build the shiny wheel.
+│   └── py-shiny
 ├── export_template        # Files used for deployment via `shinylive deploy`
 ├── scripts
 │   ├── fetch_shiny_releases.py # Copies the Pyodide of each release in python_releases into build/.

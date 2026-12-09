@@ -1,11 +1,11 @@
 ---
 title: CI and Release
-description: What each GitHub Actions workflow in .github/workflows/ runs and when, which tests gate the deploys to shinylive.io (from `deploy`) and GitHub Pages (from `main`), how update_shiny.yml moves the R versions weekly and the bundled py-shiny on a manual run, through a pull request, the cache of earlier shinylive release archives, and how a release is cut, its bundle uploaded, and later added to python_releases. Read before changing a workflow, debugging a red check, or making a release.
+description: What each GitHub Actions workflow in .github/workflows/ runs and when, which tests gate the deploys to shinylive.io (from `deploy`) and GitHub Pages (from `main`), how update_shiny.yml moves the R versions weekly and the bundled py-shiny on a manual run, through a pull request, the cache of the earlier releases' finished Pyodide folders, and how a release is cut, its bundle uploaded, and later added to python_releases. Read before changing a workflow, debugging a red check, or making a release.
 ---
 
 # CI and Release
 
-There are four workflows. Only `build.yml` deploys anything. The two test workflows build their
+There are five workflows. Only `build.yml` deploys anything. The three test workflows build their
 own copy of shinylive and have no link to `build.yml`, so they can fail without blocking a deploy.
 
 | Workflow (file) | Triggers | Gates a deploy? |
@@ -13,40 +13,52 @@ own copy of shinylive and have no link to `build.yml`, so they can fail without 
 | Build and deploy shinylive (`build.yml`) | push to `main` or `deploy`, PR to `main`, release published | yes, it is the deploy |
 | Test example apps (`test-apps.yml`) | push to `main`, any PR | no |
 | Test the loader (`test-loader.yml`) | push to `main`, any PR | no |
+| Test with the shinylive packages (`test-packages.yml`) | push to `main`, any PR, weekly | no |
 | Update shiny versions (`update_shiny.yml`) | weekly and manual (`workflow_dispatch`) | no; it opens a PR |
 
-`test-apps.yml` and `test-loader.yml` have a `concurrency` group that cancels the run for an older
+`test-apps.yml`, `test-loader.yml`, and `test-packages.yml` have a `concurrency` group that cancels the run for an older
 commit on the same PR. `build.yml` has none.
 
 Every workflow that runs `make all` (`build.yml`, `test-apps.yml`, `test-loader.yml`,
-`update_shiny.yml`) first restores an `actions/cache` of `downloads/shinylive-*.tar.gz`, keyed on
-the hash of `shiny_versions.json`. These are the earlier shinylive release archives that
-`make shiny_releases` copies the older Python shiny versions from (`pythonPackageVersions.md`).
+`test-packages.yml`, `update_shiny.yml`) first restores an `actions/cache` of `downloads/shiny-releases` (and the stock
+Pyodide locks), keyed on a hash of `python_releases` and of `scripts/fetch_shiny_releases.py`.
+These are the finished `pyodide-<version>/` folders of the older Python shiny versions, which
+`make shiny_releases` copies instead of downloading the release archives again
+(`pythonPackageVersions.md`). There are no restore-keys: a changed list builds from the archives.
 
 ## build.yml
 
-Three jobs, in order: `test-unit` → `build` → `deploy-gh-pages`.
+Four jobs: `test-unit` and the `test-site` matrix run side by side; `build` waits for both, then
+`deploy-gh-pages` waits for `build`.
 
-**`test-unit`** needs no build. It runs `npm ci`, `npm run type-check` (`tsc --noEmit`),
-`npm run test:unit` (jest), and, on Python 3.11, `make test-scripts` (pytest over the tests for
-the build scripts in `scripts/`). A failure here stops everything after it.
+**`test-unit`** needs no build. It runs `npm ci`, `npm run type-check` (`tsc --noEmit`), lint, the
+format check, on Python 3.11, `make test-scripts` (pytest over the tests for the build scripts in `scripts/`),
+then `npm run test:unit:coverage` (jest with coverage). A failure here stops the deploy.
 
-Coverage is reported, never enforced. The env var `REPORT_COVERAGE` is true only for a
-`pull_request` event from a branch in this repo (a fork PR gets a read-only token, so the steps are
-skipped instead of failing). When true:
+Coverage is enforced per file. `coverageThreshold` in `jest.config.js` uses a glob key, so jest
+checks each loaded file on its own against 85% for statements, branches, functions, and lines, and
+the coverage step fails if any file is below. Then, even after a failure:
 
-1. `ArtiomTr/jest-coverage-report-action` (pinned by SHA) adds uncovered-line annotations and
-   returns the report as markdown;
-2. the report is written to the run summary;
-3. `marocchino/sticky-pull-request-comment` (pinned by SHA) posts it as one PR comment with header
-   `jest-coverage-report`, updated in place on each push.
+1. `testing-helpers/coverage-below.js` reads `coverage/coverage-summary.json` and writes a markdown
+   table of the files and metrics below the threshold (empty when none are). A non-empty report goes
+   to the run summary.
+2. On a `pull_request` from a branch in this repo (`REPORT_COVERAGE`; fork PRs get a read-only
+   token), `marocchino/sticky-pull-request-comment` (pinned by SHA, header `jest-coverage-report`)
+   posts the report as one PR comment when it is non-empty, and deletes that comment when it is
+   empty. A PR that meets the threshold has no coverage comment.
 
-**`build`** (Python 3.11) runs `make submodules`, `make all` (with `GOOGLE_TAG_MANAGER_ID` set), then
-`make test-site`. The site tests run here, before the deploy steps, so a broken editor, URL loading,
-static export, or shiny version selection (`tests/test_site_shiny_version.py`) stops the deploy.
-`make all` here leaves `R_SHINY_IMAGE_BASE_URL` empty, so the deployed R site has one shiny
-version. Test results upload as the `test-site-report` artifact even on
-failure. Then, depending on the ref and event:
+**`test-site`** is a matrix of `shard: [1, 2, 3, 4]` with `fail-fast: false`. Each job runs
+`make submodules`, `make all` (with `GOOGLE_TAG_MANAGER_ID` set, as for the deployed build), then
+`make test-site` with `SITE_SHARD=<n>/4`, which the Makefile turns into `--shard=<n>/4` (the same
+`_ShardPlugin` as the example suite). So a broken editor, URL loading, static export, or shiny
+version selection (`tests/test_site_shiny_version.py`) stops the deploy. The site tests boot an
+engine each and run one at a time, so in one job they took about nine minutes; a second
+`make all` per shard costs about two. Reports upload as `test-site-report-<n>` even on failure.
+
+**`build`** (Python 3.11) does not run on `pull_request` events: a PR deploys nothing, and the
+`test-site` jobs have already run `make all`. Otherwise it runs `make submodules` and `make all`
+(with `GOOGLE_TAG_MANAGER_ID` set). `make all` here leaves `R_SHINY_IMAGE_BASE_URL` empty, so the
+deployed R site has one shiny version. Then, depending on the ref and event:
 
 - **`refs/heads/deploy` → shinylive.io.** Assumes the AWS role `ShinyliveDeploy`, gzips
   `_shinylive/r/shinylive/webr/R.wasm`, runs `aws s3 sync _shinylive s3://shinylive.io --delete`,
@@ -59,7 +71,10 @@ failure. Then, depending on the ref and event:
 **`deploy-gh-pages`** runs only on `refs/heads/main`, after `build`, and publishes the artifact with
 `actions/deploy-pages` (environment `github-pages`, so posit-dev.github.io/shinylive).
 
-PRs run `test-unit` and `build` (including `make test-site`) but none of the deploy steps.
+PRs run `test-unit` and `test-site`; `build` shows as skipped, and `pr-done.yml` counts a skipped
+check as passing. `pr-done` waits 60 s for the other check runs to appear, then polls every 20 s.
+A job with `needs:` gets its check run only when its dependencies end, so `pr-done` can pass
+without seeing it; that is safe only while no such job runs on PRs.
 
 ## test-apps.yml
 
@@ -82,6 +97,28 @@ One job, `test-loader`: `make submodules`, `make all`, `make test-loader` (`-m l
 `test-loader-report` artifact. `make test-site` (`site and not loader`) and `make test-loader`
 together cover every `site` test. The loader tests are split out because they are slow, which keeps
 them off the deploy path.
+
+## test-packages.yml
+
+One job, `test-packages`, checks that the R and Python `shinylive` packages still work with this
+commit's build. It moved here from r-shinylive's `integration` job, which built shinylive `main`
+instead of the change under test. After `make all`:
+
+1. Checks out posit-dev/r-shinylive `main` into `r-shinylive/` and installs it with its
+   dependencies (`r-lib/actions`). Installs py-shinylive from GitHub `main`: its last release pins
+   its own assets version and ignores `SHINYLIVE_ASSETS_VERSION`.
+2. `shinylive::assets_install_copy(".")` copies `build/` into the assets cache as
+   `shinylive-<package.json version>`. Both packages read the same cache folder.
+3. With `TEST_ASSETS=TRUE` and `SHINYLIVE_ASSETS_VERSION` set to that version, runs
+   `testthat::test_local("r-shinylive")`.
+4. Adds the quarto-ext/shinylive extension to `.github/package-tests/quarto/`, renders
+   `shinylive.qmd` (one `shinylive-r` and one `shinylive-python` block), and `cmp`s the page's
+   `shinylive.js` with `build/shinylive/shinylive.js`, so the page must carry this build.
+
+A package warns when the build's version is outside its default series (such as when
+`package.json` moves to a new minor first); that is expected. The file is rendered by name because a project render skips files under a dot-folder
+such as `.github`. The doc sets `engine: markdown`, so Jupyter is not needed. The weekly run catches
+changes on the packages' side.
 
 ## update_shiny.yml
 
@@ -115,12 +152,20 @@ write) when it exists, and falls back to `github.token`, in which case the PR ha
 ## Release
 
 The external Python and R `shinylive` packages and the Quarto extension use a versioned bundle
-attached to a GitHub release (what is in it: `quartoAndExport.md`).
+attached to a GitHub release (what is in it: `quartoAndExport.md`). The step-by-step procedure
+is the `release-shinylive-assets` skill (`.agents/skills/release-shinylive-assets/`).
+
+On their `main` branches, both packages pick up every patch release in their default series
+(`SHINYLIVE_ASSETS_VERSION_DEFAULT`, such as `"0.10.*"`) with no package release; older releases
+of them (py-shinylive 0.8.13, r-shinylive 0.5.0) pin one exact version instead. So once released
+from `main`, a patch release reaches every export and Quarto user at once; a change to the bundle's shape (a new Pyodide, webR, or Python) needs a minor
+release, which users get only after the packages move their series.
 
 A release PR is titled `release: vX.Y.Z` (for example
 [posit-dev/shinylive#253](https://github.com/posit-dev/shinylive/issues/253) for v0.10.16). It
 always bumps `"version"` in `package.json` and the matching lines in `package-lock.json`. Some
-also move the shinywidgets or faicons submodules, regenerate `shinylive_lock.json`, or update
+also move PyPI pins in `shinylive_requirements.json` and `shinylive_lock.json` (run
+`make check-packages` to see which are behind), or update
 examples and tests for a new Shiny version (for example
 [posit-dev/shinylive#249](https://github.com/posit-dev/shinylive/issues/249)). The bundled py-shiny
 moves through `update_shiny.yml` PRs. There is no changelog file.
@@ -131,7 +176,7 @@ past the py-shiny a release carries, add the release to `python_releases` in
 shiny version (`pythonPackageVersions.md`).
 
 After the PR merges, publishing a GitHub release runs `build.yml` with `event_name == 'release'`. In
-the `build` job, after `make all` and `make test-site`:
+the `build` job, which runs after the `test-site` jobs pass and then runs `make all`:
 
 1. **Check that version number matches release tag**: `github.ref` must equal
    `refs/tags/v<package.json version>`, so tag `v0.10.16` needs `"version": "0.10.16"`. A mismatch

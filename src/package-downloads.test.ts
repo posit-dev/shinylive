@@ -18,6 +18,7 @@ describe("isPackageFile", () => {
   ])("%s -> %s", (url, expected) => {
     expect(isPackageFile(url)).toBe(expected);
     expect(isPackageFile(new URL(url))).toBe(expected);
+    expect(isPackageFile(new Request(url))).toBe(expected);
   });
 });
 
@@ -84,6 +85,18 @@ describe("countPackageDownloads", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(
       new Uint8Array([1, 2, 3]),
     );
+  });
+
+  test("finishes a response that has no body", async () => {
+    const { fakeFetch, pending } = deferredFetch();
+    const seen: PackageDownloadCounts[] = [];
+    const counted = countPackageDownloads(fakeFetch, (c) => seen.push(c));
+
+    const a = counted("https://x/a.whl");
+    pending[0](new Response(null, { status: 204 }));
+    await a;
+    await flush();
+    expect(seen.at(-1)).toEqual({ started: 1, finished: 1 });
   });
 
   test("counts a failed download as finished and rethrows", async () => {

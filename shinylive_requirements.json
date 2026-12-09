@@ -1,9 +1,15 @@
 [
-  { "name": "htmltools", "source": "local", "version": "latest" },
+  { "name": "htmltools", "source": "pypi", "version": "0.7.0" },
   { "name": "shiny", "source": "local", "version": "latest" },
-  { "name": "shinywidgets", "source": "local", "version": "latest" },
+  { "name": "shinywidgets", "source": "pypi", "version": "1.0.0" },
   { "name": "shinyswatch", "source": "pypi", "version": "latest" },
-  { "name": "faicons", "source": "local", "version": "latest" },
+  { "name": "faicons", "source": "pypi", "version": "0.2.2" },
+  {
+    "name": "narwhals",
+    "source": "pypi",
+    "version": "2.31.0",
+    "comment": "shiny needs narwhals>=2.26.0; Pyodide 314 ships 2.18.1."
+  },
   {
     "name": "mdit-py-plugins",
     "source": "pypi",

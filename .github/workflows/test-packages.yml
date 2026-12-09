@@ -1,0 +1,109 @@
+name: Test with the shinylive packages
+
+# Runs the tests of the R shinylive package (posit-dev/r-shinylive) and renders
+# a Quarto document with both shinylive-r and shinylive-python blocks, all
+# against the assets this commit builds. Both packages come from their `main`
+# branches, so a change here that breaks them shows up before a release.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # The packages change on their own, so check them against `main` each week.
+  schedule:
+    - cron: "0 9 * * 1" # every monday
+
+# A new push to a PR makes the in-flight run for the previous commit redundant.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-packages:
+    name: Package tests
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      QUARTO_DIR: .github/package-tests/quarto
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/prefer-ubuntu-mirrors
+
+      - uses: ./.github/actions/setup-python-uv
+
+      - name: Check out submodules
+        run: |
+          make submodules
+
+      - uses: ./.github/actions/cache-shiny-releases
+
+      - name: Build shinylive
+        run: |
+          make all
+
+      - name: Get the assets version
+        id: assets
+        run: |
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Check out posit-dev/r-shinylive
+        uses: actions/checkout@v7
+        with:
+          repository: posit-dev/r-shinylive
+          path: r-shinylive
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      # Installs r-shinylive's dependencies (Suggests too, so testthat) and the
+      # package itself.
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          working-directory: r-shinylive
+          extra-packages: local::.
+
+      # py-shinylive's last release pins its own assets version. `main` follows
+      # `SHINYLIVE_ASSETS_VERSION`, which the Quarto render below needs.
+      - name: Install py-shinylive
+        run: |
+          python -m pip install "shinylive @ git+https://github.com/posit-dev/py-shinylive@main"
+          shinylive --version
+
+      # Both packages read assets from the same cache folder, so this one copy
+      # serves R and Python.
+      - name: Copy the built assets into the shinylive cache
+        shell: Rscript {0}
+        run: |
+          shinylive::assets_install_copy(".")
+          shinylive::assets_info()
+
+      - name: Run the R shinylive package tests
+        env:
+          TEST_ASSETS: "TRUE"
+          SHINYLIVE_ASSETS_VERSION: ${{ steps.assets.outputs.version }}
+        shell: Rscript {0}
+        run: |
+          testthat::test_local("r-shinylive", stop_on_failure = TRUE)
+
+      - name: Set up Quarto
+        uses: quarto-dev/quarto-actions/setup@v2
+
+      - name: Install the quarto-ext/shinylive extension
+        working-directory: ${{ env.QUARTO_DIR }}
+        run: |
+          quarto add quarto-ext/shinylive --no-prompt
+          # Print each call the extension makes to the packages, for debugging.
+          sed -i 's/-- print("Calling/print("Calling/' _extensions/quarto-ext/shinylive/shinylive.lua
+
+      - name: Render a Quarto document with R and Python apps
+        env:
+          SHINYLIVE_ASSETS_VERSION: ${{ steps.assets.outputs.version }}
+        run: |
+          # Name the file: a project render skips it, since it is under a
+          # dot-folder (`.github`).
+          quarto render "$QUARTO_DIR/shinylive.qmd"
+          # The page must carry this build's assets, not a downloaded release.
+          cmp build/shinylive/shinylive.js \
+            "$QUARTO_DIR/shinylive_files/libs/quarto-contrib/shinylive-$SHINYLIVE_ASSETS_VERSION/shinylive/shinylive.js"

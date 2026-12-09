@@ -26,10 +26,15 @@ jobs:
       - uses: poseidon/wait-for-status-checks@v0.7.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          # Nothing can pass before the slowest workflow ends: the fastest
-          # recent build.yml run on a PR took 6 minutes, so wait that long
-          # before the first check. This also gives the other workflows' check runs
-          # time to show up, since they can start a few seconds after this one.
-          delay: 360s
+          # Gives the other workflows' check runs time to show up: on a push
+          # they start within a few seconds of this one. After that, polling
+          # every `interval` costs nothing, so a longer delay only makes a
+          # green PR wait longer.
+          #
+          # A job with `needs:` gets its check run only once those jobs end, so
+          # this can pass before it shows up. On a PR the only such jobs are
+          # build.yml's `build` and `deploy-gh-pages`, which are skipped there.
+          # A `needs:` job that runs on PRs would need this to wait for it.
+          delay: 60s
           interval: 20s
           timeout: 1800s

@@ -1,0 +1,20 @@
+name: Set up Python and uv
+description: >
+  Set up Python and uv. The Makefile creates venv/ with uv, installs into it
+  with uv, and builds the local wheels with uv.
+
+inputs:
+  python-version:
+    description: The Python version to set up.
+    default: "3.11"
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python ${{ inputs.python-version }}
+      uses: actions/setup-python@v7
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Set up uv
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
