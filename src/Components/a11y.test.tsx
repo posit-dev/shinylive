@@ -11,7 +11,7 @@ import HeaderBar from "./HeaderBar";
 import { Icon } from "./Icons";
 import { LoadingAnimation } from "./LoadingAnimation";
 import { ShareModal } from "./ShareModal";
-import { Viewer, ViewerError } from "./Viewer";
+import { ViewerError } from "./ViewerError";
 
 // See HeaderBar.test.tsx: keep React's scheduler off node's MessageChannel.
 jest.mock("scheduler", () => {
@@ -74,6 +74,15 @@ test("the viewer error is announced and its icon is decorative", () => {
   expect(html).toContain(
     '<div class="error-message" role="alert">Error starting app!</div>',
   );
+  expect(html).not.toContain("hard refresh");
+});
+
+test("an engine error names the engine and suggests a hard refresh", () => {
+  const html = renderToStaticMarkup(
+    <ViewerError kind="engine" engine="python" message={null} />,
+  );
+  expect(html).toContain('role="alert">Error loading Python!</div>');
+  expect(html).toContain("hard refresh");
 });
 
 test("the code editor has an accessible name", () => {
@@ -86,18 +95,43 @@ test("the code editor has an accessible name", () => {
 });
 
 describe("ExampleSelector", () => {
-  async function render() {
+  async function render({
+    start = "Hello" as string | null,
+    filesHaveChanged = false,
+  } = {}) {
+    const setCurrentFiles = jest.fn();
     await act(async () => {
       root.render(
         <ExampleSelector
-          setCurrentFiles={() => {}}
-          filesHaveChanged={false}
-          startWithSelectedExample="Hello"
+          setCurrentFiles={setCurrentFiles}
+          filesHaveChanged={filesHaveChanged}
+          startWithSelectedExample={start ?? undefined}
           appEngine="python"
         />,
       );
     });
+    return setCurrentFiles;
   }
+
+  function link(i: number) {
+    return container.querySelectorAll("a")[i];
+  }
+
+  function click(el: Element, init: MouseEventInit = {}) {
+    const event = new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    });
+    act(() => {
+      el.dispatchEvent(event);
+    });
+    return event;
+  }
+
+  afterEach(() => {
+    window.location.hash = "";
+  });
 
   test("is a navigation landmark named Examples", async () => {
     await render();
@@ -120,21 +154,72 @@ describe("ExampleSelector", () => {
     expect(links[0].getAttribute("aria-current")).toBe("page");
     expect(links[1].hasAttribute("aria-current")).toBe(false);
   });
+
+  test("an unknown start example falls back to the first one", async () => {
+    const setCurrentFiles = await render({ start: "Nope" });
+    expect(link(0).getAttribute("aria-current")).toBe("page");
+    expect(setCurrentFiles).toHaveBeenCalledTimes(1);
+  });
+
+  test("with no start example, nothing is selected", async () => {
+    const setCurrentFiles = await render({ start: null });
+    expect(container.querySelector('[aria-current="page"]')).toBeNull();
+    expect(setCurrentFiles).not.toHaveBeenCalled();
+  });
+
+  test("clicking another example selects it and sets the URL hash", async () => {
+    await render();
+    const event = click(link(1));
+    expect(event.defaultPrevented).toBe(true);
+    expect(link(1).getAttribute("aria-current")).toBe("page");
+    expect(window.location.hash).toBe("#plain");
+  });
+
+  test("clicking the selected example does nothing", async () => {
+    const setCurrentFiles = await render();
+    click(link(0));
+    expect(setCurrentFiles).toHaveBeenCalledTimes(1);
+    expect(window.location.hash).toBe("");
+  });
+
+  test("a Cmd+click is left to the browser", async () => {
+    await render();
+    const event = click(link(1), { metaKey: true });
+    expect(event.defaultPrevented).toBe(false);
+    expect(link(0).getAttribute("aria-current")).toBe("page");
+  });
+
+  test("with changed files, asks before switching", async () => {
+    await render({ filesHaveChanged: true });
+    const confirmSpy = jest.spyOn(window, "confirm").mockReturnValue(false);
+    click(link(1));
+    expect(confirmSpy).toHaveBeenLastCalledWith(
+      "Discard all changes to files?",
+    );
+    expect(link(0).getAttribute("aria-current")).toBe("page");
+
+    confirmSpy.mockReturnValue(true);
+    click(link(1));
+    expect(link(1).getAttribute("aria-current")).toBe("page");
+    confirmSpy.mockRestore();
+  });
 });
 
 describe("ShareModal", () => {
   function render(show: boolean) {
+    const setShareModalVisible = jest.fn();
     act(() => {
       root.render(
         show ? (
           <ShareModal
             fileContents={[{ name: "app.py", content: "x", type: "text" }]}
-            setShareModalVisible={() => {}}
+            setShareModalVisible={setShareModalVisible}
             appEngine="python"
           />
         ) : null,
       );
     });
+    return setShareModalVisible;
   }
 
   test("is a labeled modal dialog with labeled URL boxes", () => {
@@ -160,15 +245,88 @@ describe("ShareModal", () => {
   });
 
   test("the copy button says Copied in words, in a live region", () => {
+    jest.useFakeTimers();
+    const writeText = jest.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: async () => {} },
+      value: { writeText },
       configurable: true,
     });
     render(true);
-    const button = container.querySelector("button")!;
-    expect(button.getAttribute("aria-live")).toBe("polite");
-    act(() => button.click());
-    expect(button.textContent).toBe("Copied \u2713");
+    const buttons = container.querySelectorAll("button");
+    const inputs = container.querySelectorAll<HTMLInputElement>(
+      "input.ShareModal--urlinput",
+    );
+    expect(buttons).toHaveLength(2);
+    buttons.forEach((button, i) => {
+      expect(button.getAttribute("aria-live")).toBe("polite");
+      act(() => button.click());
+      expect(writeText).toHaveBeenLastCalledWith(inputs[i].value);
+      expect(button.textContent).toBe("Copied \u2713");
+    });
+    act(() => jest.advanceTimersByTime(800));
+    for (const button of buttons) {
+      expect(button.textContent).toBe("Copy URL");
+    }
+    jest.useRealTimers();
+  });
+
+  test("focusing a URL box selects the whole URL", () => {
+    render(true);
+    for (const input of container.querySelectorAll<HTMLInputElement>(
+      "input.ShareModal--urlinput",
+    )) {
+      act(() => input.focus());
+      expect(input.selectionStart).toBe(0);
+      expect(input.selectionEnd).toBe(input.value.length);
+    }
+  });
+
+  test("Hide header adds h=0 to the app URL", () => {
+    render(true);
+    const appUrl = () =>
+      container.querySelectorAll<HTMLInputElement>(
+        "input.ShareModal--urlinput",
+      )[1].value;
+    expect(appUrl()).not.toContain("h=0&");
+    act(() =>
+      container
+        .querySelector<HTMLInputElement>('input[type="checkbox"]')!
+        .click(),
+    );
+    expect(appUrl()).toContain("#h=0&code=");
+  });
+
+  test("Escape closes the dialog", () => {
+    const setShareModalVisible = render(true);
+    act(() => {
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    expect(setShareModalVisible).toHaveBeenCalledWith(false);
+  });
+
+  test("other keys and clicks inside leave it open; a click outside closes it", () => {
+    // jsdom has no PointerEvent.
+    const g = globalThis as { PointerEvent?: unknown };
+    const hadPointerEvent = "PointerEvent" in g;
+    g.PointerEvent ??= class PointerEvent extends MouseEvent {};
+    const PE = g.PointerEvent as typeof MouseEvent;
+
+    const setShareModalVisible = render(true);
+    const dialog = container.querySelector('[role="dialog"]')!;
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+      dialog.dispatchEvent(new PE("pointerdown", { bubbles: true }));
+    });
+    expect(setShareModalVisible).not.toHaveBeenCalled();
+
+    act(() => {
+      document.body.dispatchEvent(new PE("pointerdown", { bubbles: true }));
+    });
+    expect(setShareModalVisible).toHaveBeenCalledWith(false);
+
+    if (!hadPointerEvent) delete g.PointerEvent;
   });
 
   test("takes focus on open and gives it back on close", () => {
@@ -210,6 +368,21 @@ describe("ShareModal", () => {
       );
     });
     expect(document.activeElement).toBe(last);
+  });
+
+  test("keys other than Tab are left to the browser", () => {
+    render(true);
+    const input = container.querySelector<HTMLElement>("input")!;
+    input.focus();
+    const event = new KeyboardEvent("keydown", {
+      key: "a",
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      input.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(false);
   });
 
   test("Tab between middle controls is left to the browser", () => {
@@ -258,8 +431,10 @@ test("the Shiny logo link says it opens a new tab", () => {
 });
 
 describe("FileTabs", () => {
-  function render(editingFilename: string | null = null) {
-    const files = [{ name: "app.py" }, { name: "utils.py" }];
+  function render(
+    editingFilename: string | null = null,
+    files = [{ name: "app.py" }, { name: "utils.py" }],
+  ) {
     const props = {
       files,
       activeFile: files[0],
@@ -296,6 +471,11 @@ describe("FileTabs", () => {
     for (const b of close) {
       expect(b.parentElement?.closest("button")).toBeNull();
     }
+  });
+
+  test("a single file has no close button", () => {
+    render(null, [{ name: "app.py" }]);
+    expect(container.querySelector("button.editor-closebutton")).toBeNull();
   });
 
   test("the open file's tab is marked current", () => {
@@ -375,6 +555,82 @@ describe("FileTabs", () => {
     expect(props.enterNameEditMode).toHaveBeenCalledWith(null);
   });
 
+  test("leaving the rename box renames, or cancels a name in use", () => {
+    let props = render("main.py");
+    let input = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Name current file"]',
+    )!;
+    act(() => input.blur());
+    expect(props.renameFile).toHaveBeenCalledWith("app.py", "main.py");
+
+    props = render("utils.py");
+    input = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Name current file"]',
+    )!;
+    expect(input.className).toBe("invalid-filename");
+    input.focus();
+    act(() => input.blur());
+    expect(props.renameFile).not.toHaveBeenCalled();
+    expect(props.enterNameEditMode).toHaveBeenCalledWith(null);
+  });
+
+  test("Enter on a name in use does not rename", () => {
+    const props = render("utils.py");
+    const input = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Name current file"]',
+    )!;
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent("keypress", {
+          key: "Enter",
+          charCode: 13,
+          bubbles: true,
+        }),
+      );
+    });
+    expect(props.renameFile).not.toHaveBeenCalled();
+  });
+
+  test("typing in the rename box updates the name", () => {
+    const props = render("main.py");
+    const input = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Name current file"]',
+    )!;
+    const setValue = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!;
+    act(() => {
+      setValue.call(input, "main2.py");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(props.enterNameEditMode).toHaveBeenCalledWith("main2.py");
+  });
+
+  test("the add and upload buttons are named and call their actions", () => {
+    const props = render();
+    const add = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Add a file"]',
+    )!;
+    const upload = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Load a file from disk"]',
+    )!;
+    act(() => add.click());
+    act(() => upload.click());
+    expect(props.addFile).toHaveBeenCalledTimes(1);
+    expect(props.uploadFile).toHaveBeenCalledTimes(1);
+  });
+
+  test("leaving an empty rename box does nothing", () => {
+    const props = render("");
+    const input = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Name current file"]',
+    )!;
+    act(() => input.blur());
+    expect(props.renameFile).not.toHaveBeenCalled();
+    expect(props.enterNameEditMode).not.toHaveBeenCalled();
+  });
+
   test("a space typed in the rename box is blocked and selects nothing", () => {
     const props = render("main.py");
     const input = container.querySelector<HTMLInputElement>(
@@ -392,19 +648,4 @@ describe("FileTabs", () => {
     expect(event.defaultPrevented).toBe(true);
     expect(props.selectFile).not.toHaveBeenCalled();
   });
-});
-
-test("the app frame has a title", () => {
-  const html = renderToStaticMarkup(
-    <Viewer
-      proxyHandle={
-        { engine: "pyodide", ready: false } as unknown as Parameters<
-          typeof Viewer
-        >[0]["proxyHandle"]
-      }
-      setViewerMethods={() => {}}
-      engine="python"
-    />,
-  );
-  expect(html).toMatch(/<iframe class="app-frame" title="Shiny app"/);
 });

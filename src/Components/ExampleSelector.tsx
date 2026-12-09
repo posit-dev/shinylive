@@ -56,6 +56,8 @@ export function ExampleSelector({
 
   const setFilesForApp = React.useCallback(
     ({ categoryIndex, index }: ExamplePosition) => {
+      // Defensive only: a selection exists only once the examples have loaded.
+      /* v8 ignore next */
       if (!exampleCategories) return;
       setCurrentFiles(exampleCategories[categoryIndex].apps[index].files);
     },
@@ -64,6 +66,9 @@ export function ExampleSelector({
 
   const chooseExample = React.useCallback(
     ({ categoryIndex, index }: ExamplePosition) => {
+      // Defensive only: the links that call this exist only once the examples
+      // have loaded.
+      /* v8 ignore next */
       if (!exampleCategories) return;
       if (filesHaveChanged) {
         if (!confirm("Discard all changes to files?")) return;

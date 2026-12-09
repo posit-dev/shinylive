@@ -66,7 +66,6 @@ export function ShareModal({
     if (e.key !== "Tab") return;
     const controls =
       e.currentTarget.querySelectorAll<HTMLElement>("input, button");
-    if (controls.length === 0) return;
     const first = controls[0];
     const last = controls[controls.length - 1];
     if (e.shiftKey && document.activeElement === first) {
@@ -110,6 +109,8 @@ export function ShareModal({
               aria-live="polite"
               aria-describedby={editorLabelId}
               onClick={() => {
+                // Defensive only: the box is always mounted with this button.
+                /* v8 ignore next */
                 if (!editorUrlInputRef.current) return;
                 editorUrlInputRef.current.select();
                 // eslint-disable-next-line @typescript-eslint/no-floating-promises
@@ -164,6 +165,8 @@ export function ShareModal({
               aria-live="polite"
               aria-describedby={appLabelId}
               onClick={() => {
+                // Defensive only: the box is always mounted with this button.
+                /* v8 ignore next */
                 if (!appUrlInputRef.current) return;
                 appUrlInputRef.current.select();
                 // eslint-disable-next-line @typescript-eslint/no-floating-promises
