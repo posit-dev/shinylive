@@ -48,6 +48,9 @@ export function getExtensions({
   lineNumbers = true,
 }: { indentSpaces?: number; lineNumbers?: boolean } = {}): Extension {
   const extensions = [
+    // The editable area has no visible label, so screen readers would announce
+    // it only as "text area".
+    EditorView.contentAttributes.of({ "aria-label": "Code editor" }),
     // lineNumbers(),
     highlightActiveLineGutter(),
     highlightSpecialChars(),

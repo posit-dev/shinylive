@@ -2,7 +2,7 @@ import * as React from "react";
 import { makeAppRunQueue } from "../app-run-queue";
 import { useLoadStatus } from "../hooks/useLoadStatus";
 import type { EngineName } from "../load-status";
-import { ENGINE_LABEL, loadStatusStore } from "../load-status";
+import { loadStatusStore } from "../load-status";
 import type { PyodideProxy } from "../pyodide-proxy";
 import { rCharacterField } from "../r-status";
 import * as utils from "../utils";
@@ -10,8 +10,8 @@ import type { WebRProxy } from "../webr-proxy";
 import type { ProxyHandle } from "./App";
 import { LoadingStatus } from "./LoadingStatus";
 import "./Viewer.css";
+import { ViewerError } from "./ViewerError";
 import type { FileContent } from "./filecontent";
-import skull from "./skull.svg";
 
 export type ViewerMethods =
   | { ready: false }
@@ -135,55 +135,6 @@ function respondUnavailable(clientPort: MessagePort): void {
     body: new Uint8Array(0),
     more_body: false,
   });
-}
-
-// Recovery hint shown above the error log when the engine itself fails to load.
-// A stale cache is a common cause, so suggest the user to try a hard refresh
-function RecoveryHint() {
-  return (
-    <div className="error-recovery">
-      <p className="error-recovery-lead">
-        First, try a hard refresh: <kbd>Cmd+Shift+R</kbd> on macOS, or{" "}
-        <kbd>Ctrl+Shift+R</kbd> on Windows and Linux.
-      </p>
-      <p>
-        If that doesn’t help, clear this site’s cookies and cached data, then
-        reload. Stale cached files are a common cause of loading failures.
-      </p>
-    </div>
-  );
-}
-
-// The failure screen for both engine and app syntax failures. `kind` dictates
-// if the recovery hint is shown in the engine-failure case, which isn't
-// relevant for an application-level error (it shows the traceback/error instead)
-export function ViewerError({
-  kind,
-  engine,
-  message,
-}: {
-  kind: "engine" | "app";
-  engine: EngineName;
-  message: string | null;
-}) {
-  return (
-    <div className="loading-wrapper loading-wrapper-error">
-      <div className="error-alert">
-        <div className="error-icon">
-          <img src={skull} alt="skull" />
-        </div>
-        <div className="error-message">
-          {kind === "engine"
-            ? `Error loading ${ENGINE_LABEL[engine]}!`
-            : "Error starting app!"}
-        </div>
-        {kind === "engine" ? <RecoveryHint /> : null}
-        <div className="error-log">
-          <pre>{message}</pre>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 // Ids for app starts, unique across every Viewer on the page.
@@ -529,7 +480,7 @@ export function Viewer({
       <div className="shinylive-version-notice" role="status">
         {shownNotice}
       </div>
-      <iframe ref={viewerFrameRef} className="app-frame" />
+      <iframe ref={viewerFrameRef} className="app-frame" title="Shiny app" />
       {engineFailed || appRunningState === "errored" ? (
         <ViewerError
           kind={engineFailed ? "engine" : "app"}

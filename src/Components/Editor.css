@@ -43,7 +43,11 @@ the size bigger.  */
   border-bottom: 1px solid var(--border-color);
 }
 
-.editor-files > button {
+.editor-files > .editor-tab {
+  /* A tab used to be a <button>, which sizes its border box by default. */
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
   font-size: 14px;
   font-family: var(--font-face);
   height: 26px;
@@ -64,11 +68,20 @@ the size bigger.  */
   vertical-align: unset;
 }
 
+.editor-files > .editor-tab > button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  margin: 0;
+  height: 100%;
+}
+
 .editor-filename {
   padding: 0 4px;
 }
 
-.editor-files > button.selected {
+.editor-files > .editor-tab.selected {
   color: black;
   background-color: var(--colors-bg);
   border-color: var(--border-color);
@@ -76,7 +89,7 @@ the size bigger.  */
   cursor: text;
 }
 
-.editor-files > button.selected::after {
+.editor-files > .editor-tab.selected::after {
   content: "";
   width: 100%;
   height: 4px;
@@ -87,7 +100,11 @@ the size bigger.  */
   border-bottom-color: var(--colors-bg);
 }
 
-.editor-files > button.selected > input {
+.editor-files > .editor-tab.selected > .editor-filename {
+  cursor: text;
+}
+
+.editor-files > .editor-tab.selected > input {
   width: 100%;
   font-size: 14px;
   font-family: var(--font-face);
@@ -101,18 +118,19 @@ the size bigger.  */
   background-color: transparent;
 }
 
-.editor-files > button.selected > input.invalid-filename {
+.editor-files > .editor-tab.selected > input.invalid-filename {
   color: var(--colors-red);
 }
 
-.editor-files > button > .editor-closebutton {
+.editor-files > .editor-tab > .editor-closebutton {
   width: 1.2rem;
+  padding: 0;
   display: inline-block;
   color: var(--button-gray-color);
   font-weight: bold;
 }
 
-.editor-files > button.selected > .editor-closebutton + input {
+.editor-files > .editor-tab.selected > .editor-closebutton + input {
   /* If there's a close button, make the input a bit smaller so it doesn't
   overlap the close button. */
   width: calc(100% - 21px);

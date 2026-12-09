@@ -3,7 +3,7 @@ import "./LoadingAnimation.css";
 
 export function LoadingAnimation() {
   return (
-    <div className="loading-animation">
+    <div className="loading-animation" aria-hidden="true">
       <div className="hex"></div>
       <div className="hex"></div>
       <div className="hex"></div>

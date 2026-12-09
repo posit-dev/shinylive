@@ -82,6 +82,53 @@ def test_running_a_new_script_in_the_terminal(page: Page) -> None:
     expect_terminal_to_contain(page, "hello world")
 
 
+def test_file_tabs_by_keyboard_and_click(page: Page) -> None:
+    """Each tab's close button sits next to the file name button, not inside
+    it, so the keyboard can reach it."""
+    page.goto(f"{examples_url()}#multiple-source-files", wait_until="domcontentloaded")
+    names = page.locator(".editor-files .editor-filename")
+    expect(names).to_have_text(["app.py", "utils.py"])
+    # One click on the open file's name starts renaming it, even as the first
+    # click on the page.
+    names.first.click()
+    rename = page.get_by_label("Name current file")
+    expect(rename).to_be_focused()
+    rename.press("Escape")
+    expect(rename).to_have_count(0)
+
+    # Shift+Tab from utils.py lands on app.py's close button, and Enter uses it.
+    names.nth(1).focus()
+    page.keyboard.press("Shift+Tab")
+    expect(page.get_by_role("button", name="Close app.py")).to_be_focused()
+    page.once("dialog", lambda d: d.accept())
+    page.keyboard.press("Enter")
+    expect(names).to_have_text(["utils.py"])
+
+
+def test_share_dialog_keeps_keyboard_focus(page: Page) -> None:
+    page.goto(examples_url(), wait_until="domcontentloaded")
+    share = page.get_by_role("button", name="Create share link")
+    share.click()
+
+    dialog = page.get_by_role("dialog", name="Share")
+    expect(dialog.get_by_label("Editor URL", exact=False)).to_be_focused()
+    # Tab goes all the way around and never leaves the dialog.
+    for _ in range(6):
+        page.keyboard.press("Tab")
+        assert dialog.evaluate("d => d.contains(document.activeElement)")
+    expect(dialog.get_by_role("checkbox", name="Hide header", exact=True)).to_be_visible()
+
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    expect(share).to_be_focused()
+
+
+def test_app_frame_has_a_title(page: Page) -> None:
+    """Screen readers name the app's iframe by its title."""
+    page.goto(examples_url(), wait_until="domcontentloaded")
+    expect(page.locator(APP_FRAME)).to_have_attribute("title", "Shiny app")
+
+
 RERUN_BUTTON = '.shinylive-editor button[aria-label^="Re-run app"]'
 
 

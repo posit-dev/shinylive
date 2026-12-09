@@ -40,23 +40,33 @@ export function FileTabs({
                 file.name.toLowerCase() !== editingFilename.toLowerCase(),
             );
 
+          // The tab holds the file name button and the close button side by
+          // side. A button inside a button can't be reached with the keyboard,
+          // and screen readers skip it.
           return (
-            <button
+            <span
               key={f.name}
-              className={isActiveFile ? "selected" : undefined}
-              onClick={() => {
-                selectFile(f.name);
-                setFocusOnEditor(true);
-              }}
+              className={"editor-tab" + (isActiveFile ? " selected" : "")}
             >
-              <span className="editor-filename">
+              <button
+                className="editor-filename"
+                aria-current={isActiveFile ? "true" : undefined}
+                // Clicking the open file's tab renames it, so say so.
+                aria-description={isActiveFile ? "Click to rename" : undefined}
+                onClick={() => {
+                  selectFile(f.name);
+                  // A click on the open file renames it. Moving focus to the
+                  // editor then would close the rename box at once.
+                  if (!isActiveFile) setFocusOnEditor(true);
+                }}
+              >
                 {editingCurrentFilename ? editingFilename : f.name}
-              </span>
+              </button>
 
               {moreThanOneFile ? (
-                <span
+                <button
                   className="editor-closebutton"
-                  aria-label="Close file"
+                  aria-label={"Close " + f.name}
                   onClick={(e) => {
                     if (!confirm("Close " + f.name + "?")) {
                       e.stopPropagation();
@@ -66,7 +76,7 @@ export function FileTabs({
                   }}
                 >
                   &times;
-                </span>
+                </button>
               ) : null}
 
               {editingCurrentFilename ? (
@@ -89,13 +99,9 @@ export function FileTabs({
                   onKeyDown={(e) => {
                     if (e.key === "Escape") {
                       enterNameEditMode(null);
-                    } else if (e.key == " ") {
-                      // Prevent Spacebar from triggering click on the button,
-                      // and resetting editingFilename.
-                      e.preventDefault();
                     }
                   }}
-                  onBlur={(e) => {
+                  onBlur={() => {
                     if (editingFilename) {
                       if (validFileName) {
                         renameFile(activeFile.name, editingFilename);
@@ -106,7 +112,7 @@ export function FileTabs({
                   }}
                 />
               ) : null}
-            </button>
+            </span>
           );
         })}
 
