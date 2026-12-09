@@ -1,6 +1,4 @@
 .loading-status {
-  /* Lets the stage text switch layout by the viewer's width (below). */
-  container: loading-status / inline-size;
   position: absolute;
   inset: 0;
   display: flex;
@@ -65,17 +63,12 @@
   transition: width 0.3s ease-out;
 }
 
-/* Two equal columns meet under the centre of the animation: the first word
-   ends there and the rest starts there, so the line does not jump sideways as
-   the text changes. */
-.loading-status .loading-stage {
-  width: 100%;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  column-gap: 0.3em;
+/* The count sits on its own line below, so the stage text stays put while
+   the count changes. */
+.loading-status .loading-stage,
+.loading-status .loading-count {
   margin: 0;
-  /* Same-width digits, so "(9 of 26)" to "(10 of 26)" moves less. */
-  font-variant-numeric: tabular-nums;
+  text-align: center;
   font-size: 0.7rem;
   font-style: italic;
   font-weight: 400;
@@ -83,17 +76,11 @@
   color: #9a9a9a;
 }
 
-.loading-status .loading-stage-lead {
-  text-align: right;
-}
-
-.loading-status .loading-stage-rest {
-  text-align: left;
-}
-
-.loading-status .loading-stage-only {
-  grid-column: 1 / -1;
-  text-align: center;
+/* Sits right under the stage text, closer than the gap above it. */
+.loading-status .loading-count {
+  margin-top: -0.6rem;
+  /* Same-width digits, so "(9 of 26)" to "(10 of 26)" moves less. */
+  font-variant-numeric: tabular-nums;
 }
 
 /* Read by screen readers only. */
@@ -104,19 +91,4 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-/* R's line, and Python's in a narrow viewer (below). */
-.loading-status .loading-stage-plain {
-  display: block;
-  text-align: center;
-}
-
-/* In a narrow viewer, half the width is too little for the longer texts, which
-   would wrap onto two lines. Fall back to one centred line there. */
-@container loading-status (max-width: 380px) {
-  .loading-status .loading-stage {
-    display: block;
-    text-align: center;
-  }
 }

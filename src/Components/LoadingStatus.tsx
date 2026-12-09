@@ -1,11 +1,6 @@
 import * as React from "react";
 import { useLoadStatus } from "../hooks/useLoadStatus";
-import type {
-  AppStage,
-  EngineName,
-  LoadStatus,
-  PackageProgress,
-} from "../load-status";
+import type { AppStage, EngineName, LoadStatus } from "../load-status";
 import { ENGINE_LABEL } from "../load-status";
 import { LoadingAnimation } from "./LoadingAnimation";
 import "./LoadingStatus.css";
@@ -18,7 +13,7 @@ function showsAppSteps(status: LoadStatus): boolean {
 }
 
 export function stageText(engine: EngineName, status: LoadStatus): string {
-  const { stage, packages, appStage } = status;
+  const { stage, appStage } = status;
   const language = ENGINE_LABEL[engine];
 
   if (stage === "idle" || stage === "engine-download") {
@@ -34,26 +29,21 @@ export function stageText(engine: EngineName, status: LoadStatus): string {
     // Once the engine is ready, the remaining wait is the app's own start,
     // reported step by step from _start_app.
     if (!showsAppSteps(status)) return "Starting app…";
-    return appStageText(appStage, packages);
+    return appStageText(appStage);
   }
   // "failed": Viewer shows an error instead of this component, so this is
   // only a fallback.
   return "Loading…";
 }
 
-function appStageText(
-  appStage: AppStage | null,
-  { done, total }: PackageProgress,
-): string {
-  const count = done < total ? ` (${done} of ${total})` : "";
+function appStageText(appStage: AppStage | null): string {
   switch (appStage) {
     case "shiny-import":
       return "Starting Shiny…";
     case "requirements":
-      // micropip downloads wheels too, so the count applies here.
-      return `Installing requirements${count}…`;
+      return "Installing requirements…";
     case "packages":
-      return `Loading packages${count}…`;
+      return "Loading packages…";
     case "app-run":
       return "Running app.py…";
     default:
@@ -63,29 +53,21 @@ function appStageText(
   }
 }
 
-// Splits the text at its first space, so the first word sits right of the
-// centre line and the rest left of it. The space then stays put as the text
-// changes ("Loading|packages…", "Running|app.py…") instead of the whole line
-// shifting.
-export function StageLine({ text }: { text: string }) {
-  const space = text.indexOf(" ");
-  const lead = space === -1 ? text : text.slice(0, space);
-  const rest = space === -1 ? "" : text.slice(space + 1);
+// Only the two download steps have a count. micropip downloads wheels too, so
+// installing requirements counts as well.
+function hasCount(status: LoadStatus): boolean {
   return (
-    // Hidden from screen readers: the count changes many times a second. The
-    // live region in LoadingStatus announces the step name instead.
-    <p className="loading-stage" aria-hidden="true">
-      {rest ? (
-        <>
-          <span className="loading-stage-lead">{lead}</span>{" "}
-          <span className="loading-stage-rest">{rest}</span>
-        </>
-      ) : (
-        // One word: nothing to split, so centre it across both columns.
-        <span className="loading-stage-only">{lead}</span>
-      )}
-    </p>
+    status.stage === "ready" &&
+    showsAppSteps(status) &&
+    (status.appStage === "requirements" || status.appStage === "packages")
   );
+}
+
+// "(3 of 7)" while downloads are in flight, else "". Shown on its own line
+// under the stage text, so the stage text stays put as the count changes.
+export function countText(status: LoadStatus): string {
+  const { done, total } = status.packages;
+  return hasCount(status) && done < total ? `(${done} of ${total})` : "";
 }
 
 // Python's steps in order, each with a share of the progress bar: the step
@@ -139,14 +121,9 @@ export function progressFraction(status: LoadStatus): number {
   );
   // Only the two download steps can say how far along they are.
   const { done, total: count } = status.packages;
-  const hasCount =
-    status.stage === "ready" &&
-    (status.appStage === "requirements" || status.appStage === "packages");
-  const within = hasCount && count > 0 ? Math.min(done / count, 1) : 0;
+  const within = hasCount(status) && count > 0 ? Math.min(done / count, 1) : 0;
   return Math.min((before + STEPS[index].weight * within) / total, 1);
 }
-
-const NO_COUNT = { done: 0, total: 0 };
 
 // The package total grows as Pyodide finds more imports (7, then 26), which
 // would move the bar backwards; hold the furthest point instead. LoadingStatus
@@ -188,7 +165,8 @@ export function LoadingStatus({
   // once; the progress bar carries the numbers. Screen readers announce a
   // change to a live region that is already in the page, so the region
   // renders empty and gets its text after mount, as Viewer does for its notice.
-  const label = stageText(engine, { ...status, packages: NO_COUNT });
+  const label = stageText(engine, status);
+  const count = countText(status);
   const [announced, setAnnounced] = React.useState("");
   React.useEffect(() => {
     const timer = setTimeout(() => setAnnounced(label), 100);
@@ -201,15 +179,19 @@ export function LoadingStatus({
         <LoadingAnimation />
         {/* Out of flow, so it cannot shift the animation. */}
         <div className="loading-below">
-          {engine === "python" ? (
-            <>
-              <ProgressBar key={runId} fraction={progressFraction(status)} />
-              <StageLine text={stageText(engine, status)} />
-            </>
-          ) : (
-            // R: one plain centred line, without the split.
-            <p className="loading-stage loading-stage-plain" aria-hidden="true">
-              {stageText(engine, status)}
+          {/* R shows no bar. */}
+          {engine === "python" && (
+            <ProgressBar key={runId} fraction={progressFraction(status)} />
+          )}
+          {/* Hidden from screen readers: the live region below announces the
+              step instead. */}
+          <p className="loading-stage" aria-hidden="true">
+            {label}
+          </p>
+          {count && (
+            // Hidden too: the count changes many times a second.
+            <p className="loading-count" aria-hidden="true">
+              {count}
             </p>
           )}
           <p
