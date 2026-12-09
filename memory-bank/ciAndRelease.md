@@ -115,8 +115,8 @@ instead of the change under test. After `make all`:
    `shinylive.qmd` (one `shinylive-r` and one `shinylive-python` block), and `cmp`s the page's
    `shinylive.js` with `build/shinylive/shinylive.js`, so the page must carry this build.
 
-The packages warn that the version is outside their default series (such as `0.10.*`); that is
-expected. The file is rendered by name because a project render skips files under a dot-folder
+A package warns when the build's version is outside its default series (such as when
+`package.json` moves to a new minor first); that is expected. The file is rendered by name because a project render skips files under a dot-folder
 such as `.github`. The doc sets `engine: markdown`, so Jupyter is not needed. The weekly run catches
 changes on the packages' side.
 
