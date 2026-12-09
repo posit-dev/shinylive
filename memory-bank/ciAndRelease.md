@@ -129,7 +129,13 @@ write) when it exists, and falls back to `github.token`, in which case the PR ha
 ## Release
 
 The external Python and R `shinylive` packages and the Quarto extension use a versioned bundle
-attached to a GitHub release (what is in it: `quartoAndExport.md`).
+attached to a GitHub release (what is in it: `quartoAndExport.md`). The step-by-step procedure
+is the `release-shinylive-assets` skill (`.agents/skills/release-shinylive-assets/`).
+
+Both packages pick up every patch release in their default series (`SHINYLIVE_ASSETS_VERSION_DEFAULT`,
+such as `"0.10.*"`) with no package release. So a patch release reaches every export and Quarto
+user at once; a change to the bundle's shape (a new Pyodide, webR, or Python) needs a minor
+release, which users get only after the packages move their series.
 
 A release PR is titled `release: vX.Y.Z` (for example
 [posit-dev/shinylive#253](https://github.com/posit-dev/shinylive/issues/253) for v0.10.16). It
