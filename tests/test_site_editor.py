@@ -123,6 +123,12 @@ def test_share_dialog_keeps_keyboard_focus(page: Page) -> None:
     expect(share).to_be_focused()
 
 
+def test_app_frame_has_a_title(page: Page) -> None:
+    """Screen readers name the app's iframe by its title."""
+    page.goto(examples_url(), wait_until="domcontentloaded")
+    expect(page.locator(APP_FRAME)).to_have_attribute("title", "Shiny app")
+
+
 RERUN_BUTTON = '.shinylive-editor button[aria-label^="Re-run app"]'
 
 
