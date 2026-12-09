@@ -67,8 +67,9 @@ _get_version = $(shell grep '^__version__ = ' $(1)/__version.py $(1)/__init__.py
 # version in shinylive_requirements.json. Build a package from a submodule in
 # packages/ only while you need unreleased code, for example to debug or test a
 # fix before its release, and move it back to a PyPI pin once that is released.
-# py-shiny is the exception: the site runs py-shiny `main` on purpose, so it is
-# always built from packages/py-shiny (see memory-bank/pythonPackageVersions.md).
+# py-shiny is the exception: it is always built from packages/py-shiny, which
+# follows py-shiny `main` or sits on a release tag
+# (see memory-bank/pythonPackageVersions.md).
 SHINY_VERSION = $(call _get_version,$(PACKAGE_DIR)/py-shiny/shiny)
 SHINY_WHEEL = shiny-$(SHINY_VERSION)-py3-none-any.whl
 

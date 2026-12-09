@@ -1,6 +1,6 @@
 ---
 title: Python Package Versions in Shinylive
-description: Where the Python package versions come from. The bundled shiny (py-shiny main from the packages/ submodule) uses shinylive_requirements.json, shinylive_lock.json, and pyodide-lock.json, built by scripts/pyodide_packages.py; older shiny versions reuse the Pyodide of earlier shinylive releases (python_releases in shiny_versions.json, copied by scripts/fetch_shiny_releases.py into pyodide-<version>/ for the site only, with stock Pyodide packages loaded from the jsDelivr CDN to stay under the GitHub Pages 1 GB limit, so older versions need cdn.jsdelivr.net reachable at runtime). Also covers scripts/check_shiny_bundle.py, update_shiny.yml, how to add a release, and why py-shiny main's docs are not a safe guide when updating example apps.
+description: Where the Python package versions come from. The bundled shiny (from the packages/ submodule, which follows py-shiny main or sits on a release tag) uses shinylive_requirements.json, shinylive_lock.json, and pyodide-lock.json, built by scripts/pyodide_packages.py; older shiny versions reuse the Pyodide of earlier shinylive releases (python_releases in shiny_versions.json, copied by scripts/fetch_shiny_releases.py into pyodide-<version>/ for the site only, with stock Pyodide packages loaded from the jsDelivr CDN to stay under the GitHub Pages 1 GB limit, so older versions need cdn.jsdelivr.net reachable at runtime). Also covers scripts/check_shiny_bundle.py, update_shiny.yml, how to add a release, and why py-shiny main's docs are not a safe guide when updating example apps.
 ---
 
 # Python Package Versions in Shinylive
@@ -11,8 +11,12 @@ packages. The lockfile is generated from `shinylive_requirements.json` with
 
 Only shiny is built from a git submodule, `packages/py-shiny` (`make packages`); its version is
 read from the submodule's source by the `Makefile`. So the Shiny that examples see is the
-submodule's commit, not the latest PyPI release. The submodule follows py-shiny `main` on purpose,
-so the bundled shiny is often a dev build (for example `1.9.1.dev30`).
+submodule's commit, not the latest PyPI release. The submodule usually follows py-shiny `main`,
+so the bundled shiny is often a dev build (for example `1.9.1.dev30`). To ship a release instead
+of a dev build, check out its tag in the submodule (`git checkout v1.9.0`), run `make packages`
+and `make all`, and drop that minor from `python_releases` (see "Adding a release"). Today it is
+on `v1.9.0`, so the site shows no dev version. A manual `update_shiny.yml` run moves it back to
+`main`.
 
 Every other package, htmltools, shinywidgets and faicons included, is a PyPI release pinned to an
 exact version in `shinylive_requirements.json`, with its sha256 in `shinylive_lock.json`. Prefer
@@ -135,8 +139,9 @@ and `LIBSASS_WHEEL` updated. `make clean-packages` deletes it too; `make all` do
 ## Older shiny versions: earlier shinylive releases
 
 `shiny_versions.json` has a hand-edited `python_releases` map: minor -> `{release, shiny, pyodide, python}`,
-for example `"1.9": {"release": "v0.10.16", "shiny": "1.9.0", "pyodide": "0.27.7", "python": "3.12"}`. Today 1.5
-to 1.9 come from releases v0.10.7 to v0.10.16, all on Pyodide 0.27.7 (Python 3.12). The `python`
+for example `"1.8": {"release": "v0.10.15", "shiny": "1.8.0", "pyodide": "0.27.7", "python": "3.12"}`. Today 1.5
+to 1.8 come from releases v0.10.7 to v0.10.15, all on Pyodide 0.27.7 (Python 3.12). 1.9.0 is the
+bundled shiny, so v0.10.16 (1.9.0 on Python 3.12) is not listed: each minor has one entry. The `python`
 map is these releases plus one entry for the bundled shiny (`shinyVersions.md`). `bundled_python`
 is the Python (major.minor) of the bundled Pyodide, which `update_shiny_versions.py` reads from
 `build/shinylive/pyodide/pyodide-lock.json`. The picker shows these Python versions.
@@ -197,7 +202,9 @@ Adding a release: once a shinylive release carries a py-shiny that main has move
 entry to `python_releases` (minor, tag, exact shiny, and the Pyodide and Python (major.minor) versions from its lock). Then
 `make all` copies it in and lists it in `python`. `update_shiny_versions.py` refuses to run when
 the bundled shiny's key is also a release's key, so the entry for a minor must be added only after
-the bundled dev build has moved on to the next minor.
+the bundled dev build has moved on to the next minor. When the bundled shiny is itself a release
+(the submodule on a tag), the earlier shinylive release of that minor must be removed; once
+`main` moves on, list the newer shinylive release that bundled it instead.
 
 ## `scripts/check_shiny_bundle.py`
 
