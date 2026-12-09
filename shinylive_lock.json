@@ -15,8 +15,8 @@
   },
   "shiny": {
     "name": "shiny",
-    "version": "1.9.1.dev30",
-    "filename": "shiny-1.9.1.dev30-py3-none-any.whl",
+    "version": "1.9.0",
+    "filename": "shiny-1.9.0-py3-none-any.whl",
     "sha256": null,
     "url": null,
     "depends": [
@@ -28,9 +28,9 @@
       {"name": "linkify-it-py", "specs": [[">=", "1.0"]]},
       {"name": "platformdirs", "specs": [[">=", "2.1.0"]]},
       {"name": "asgiref", "specs": [[">=", "3.5.2"]]},
-      {"name": "packaging", "specs": [[">=", "21.3"]]},
+      {"name": "packaging", "specs": [[">=", "20.9"]]},
       {"name": "narwhals", "specs": [[">=", "2.26.0"]]},
-      {"name": "orjson", "specs": [[">=", "3.10.2"]]},
+      {"name": "orjson", "specs": [[">=", "3.10.7"]]},
       {"name": "shinychat", "specs": [[">=", "0.1.0"]]},
       {"name": "opentelemetry-api", "specs": [[">=", "1.24.0"]]}
     ],
@@ -85,14 +85,25 @@
       "faicons"
     ]
   },
+  "narwhals": {
+    "name": "narwhals",
+    "version": "2.31.0",
+    "filename": "narwhals-2.31.0-py3-none-any.whl",
+    "sha256": "0c24d825592f8dee23e9fc869d7a129456481f6e7708def3091d04f68efafde6",
+    "url": "https://files.pythonhosted.org/packages/c5/2f/297c88698964b0d8453bd95848228729418334c2754fdeecb0f1de3a4e44/narwhals-2.31.0-py3-none-any.whl",
+    "depends": [],
+    "imports": [
+      "narwhals"
+    ]
+  },
   "mdit-py-plugins": {
     "name": "mdit-py-plugins",
-    "version": "0.6.1",
-    "filename": "mdit_py_plugins-0.6.1-py3-none-any.whl",
-    "sha256": "214c82fb2ac524472ab6a5bcab1de80f73b50443e187f401bfd77efbc7c6481d",
-    "url": "https://files.pythonhosted.org/packages/a5/69/6da5581c6a7fede7dc261bf4e67d6adca4196f176b43288b55b3db395b6e/mdit_py_plugins-0.6.1-py3-none-any.whl",
+    "version": "0.7.0",
+    "filename": "mdit_py_plugins-0.7.0-py3-none-any.whl",
+    "sha256": "7f8e30403f3dd8bfe3afcdcbc6e61066d3f2e714167507b9c26eb385ec399353",
+    "url": "https://files.pythonhosted.org/packages/4d/d3/d07e61326f150944ead0da9d0b39fb20d7fa367bbc951b10fca6bb1c7382/mdit_py_plugins-0.7.0-py3-none-any.whl",
     "depends": [
-      {"name": "markdown-it-py", "specs": [["<", "5.0.0"], [">=", "2.0.0"]]}
+      {"name": "markdown-it-py", "specs": [["<", "5.0.0"], [">=", "3.0.0"]]}
     ],
     "imports": [
       "mdit_py_plugins"
@@ -117,10 +128,10 @@
   },
   "plotly": {
     "name": "plotly",
-    "version": "7.1.0",
-    "filename": "plotly-7.1.0-py3-none-any.whl",
-    "sha256": "dbb7fa18afce40d0a8e80d1bf162eceb3faa0ce5a77fe741ad09a74cf78f53f3",
-    "url": "https://files.pythonhosted.org/packages/e5/7d/905a3a3d51087515719058c94cfbda2ff0fc14417c20d557ae3e82d8b250/plotly-7.1.0-py3-none-any.whl",
+    "version": "7.2.0",
+    "filename": "plotly-7.2.0-py3-none-any.whl",
+    "sha256": "51ed86a5e71b0abfe4df9679a1da0564f9e7e93d5dc7cb35d433256b2cfce854",
+    "url": "https://files.pythonhosted.org/packages/f8/43/86c04582164c54476d4dae5c053af82ba70b975f5babbf183ae6e51159b9/plotly-7.2.0-py3-none-any.whl",
     "depends": [
       {"name": "narwhals", "specs": [[">=", "1.15.1"]]},
       {"name": "packaging", "specs": []}
@@ -131,13 +142,13 @@
   },
   "altair": {
     "name": "altair",
-    "version": "6.3.0",
-    "filename": "altair-6.3.0-py3-none-any.whl",
-    "sha256": "7defb6ca730676dfc99a299768e2769f51585fcb3dc960ea71aacc368929d65e",
-    "url": "https://files.pythonhosted.org/packages/ca/b9/10a8bb13a0462e0bc4e02c0b7b8237dc24ab590f5bb4be94bec5e8f1d532/altair-6.3.0-py3-none-any.whl",
+    "version": "6.4.0",
+    "filename": "altair-6.4.0-py3-none-any.whl",
+    "sha256": "4a20a683b40e6c4ff4b23642552773bf453cb8229e21468853d906749e5e19f2",
+    "url": "https://files.pythonhosted.org/packages/41/88/8c22b0b1cf6a7eb099a97745d0cc2f0b46f336b12bba277ef57a81db44f6/altair-6.4.0-py3-none-any.whl",
     "depends": [
       {"name": "jinja2", "specs": []},
-      {"name": "jsonschema", "specs": [[">=", "3.0"]]},
+      {"name": "jsonschema", "specs": [[">=", "4.18.0"]]},
       {"name": "narwhals", "specs": [[">=", "2.4.0"]]},
       {"name": "packaging", "specs": []}
     ],
@@ -225,10 +236,10 @@
   },
   "black": {
     "name": "black",
-    "version": "26.10.1",
-    "filename": "black-26.10.1-py3-none-any.whl",
-    "sha256": "28842f9a8207cc1df6eb983a35a14c5a0dfcd603d214fe82d84bef552afd2e3a",
-    "url": "https://files.pythonhosted.org/packages/b1/28/9dd29175c1db777e6189e2a0bb5f37101adf19c3e509b236c8920f778d0b/black-26.10.1-py3-none-any.whl",
+    "version": "26.12.0",
+    "filename": "black-26.12.0-py3-none-any.whl",
+    "sha256": "d32b0d93fc87c254d8e6697eb17d1704ccd15447694f1391b2c27795de7c6192",
+    "url": "https://files.pythonhosted.org/packages/20/47/de6871305f4636f4be813066347f3f3413a66060d821086f67a5f9c0d5e2/black-26.12.0-py3-none-any.whl",
     "depends": [
       {"name": "click", "specs": [[">=", "8.0.0"]]},
       {"name": "mypy-extensions", "specs": [[">=", "0.4.3"]]},
@@ -265,10 +276,10 @@
   },
   "markdown-it-py": {
     "name": "markdown-it-py",
-    "version": "4.2.0",
-    "filename": "markdown_it_py-4.2.0-py3-none-any.whl",
-    "sha256": "9f7ebbcd14fe59494226453aed97c1070d83f8d24b6fc3a3bcf9a38092641c4a",
-    "url": "https://files.pythonhosted.org/packages/b3/81/4da04ced5a082363ecfa159c010d200ecbd959ae410c10c0264a38cac0f5/markdown_it_py-4.2.0-py3-none-any.whl",
+    "version": "4.3.0",
+    "filename": "markdown_it_py-4.3.0-py3-none-any.whl",
+    "sha256": "7aa1511a46c39138de78d9eba92ce47e63124d8003fc98b3a351909e04239efa",
+    "url": "https://files.pythonhosted.org/packages/c9/31/5f0ac2f1a1c67423c995c731a11cd4ad05d081a2be969d74f868bdb9cc70/markdown_it_py-4.3.0-py3-none-any.whl",
     "depends": [
       {"name": "mdurl", "specs": [["~=", "0.1"]]}
     ],
@@ -316,10 +327,10 @@
   },
   "opentelemetry-api": {
     "name": "opentelemetry-api",
-    "version": "1.45.2",
-    "filename": "opentelemetry_api-1.45.2-py3-none-any.whl",
-    "sha256": "2cbd737377e710ee740d261c94e93fa0f08e6d037c18f17513cc0a2d94479a34",
-    "url": "https://files.pythonhosted.org/packages/a9/2d/610db864d7513158cebb8f36cc88e67e73bd6c7aa1905ef18d89e1281c81/opentelemetry_api-1.45.2-py3-none-any.whl",
+    "version": "1.46.1",
+    "filename": "opentelemetry_api-1.46.1-py3-none-any.whl",
+    "sha256": "d1250d198381c8e55dc42239e073a9c413cd4149281419971ab766f9e8e2e4b5",
+    "url": "https://files.pythonhosted.org/packages/f1/f0/20152aa78eaed1f3546b5ab5694084370244c562f930f74c4ad8a31170dd/opentelemetry_api-1.46.1-py3-none-any.whl",
     "depends": [
       {"name": "typing-extensions", "specs": [[">=", "4.5.0"]]}
     ],
@@ -477,10 +488,10 @@
   },
   "psygnal": {
     "name": "psygnal",
-    "version": "0.16.1",
-    "filename": "psygnal-0.16.1-py3-none-any.whl",
-    "sha256": "93b96894d8c46f0a3c0bfaaf8abe73f0d6db2c20cc6d303624cf08f85abc3c92",
-    "url": "https://files.pythonhosted.org/packages/be/f2/973c1280f035cd825af70582bbee776c69545e24534b324cf135eabef57e/psygnal-0.16.1-py3-none-any.whl",
+    "version": "0.17.0",
+    "filename": "psygnal-0.17.0-py3-none-any.whl",
+    "sha256": "65ccbeffccd958cf83790bb1f91756affff644d94fd66a214c080f2bd27d4d85",
+    "url": "https://files.pythonhosted.org/packages/fa/43/f95c6a8c34de8ee34aa537b787c6a90cdbc31de3584b83f63dddccfc0ace/psygnal-0.17.0-py3-none-any.whl",
     "depends": [],
     "imports": [
       "psygnal"

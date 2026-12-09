@@ -5,6 +5,12 @@
   { "name": "shinyswatch", "source": "pypi", "version": "latest" },
   { "name": "faicons", "source": "pypi", "version": "0.2.2" },
   {
+    "name": "narwhals",
+    "source": "pypi",
+    "version": "2.31.0",
+    "comment": "shiny needs narwhals>=2.26.0; Pyodide 314 ships 2.18.1."
+  },
+  {
     "name": "mdit-py-plugins",
     "source": "pypi",
     "version": "latest",

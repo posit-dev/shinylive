@@ -366,9 +366,9 @@ describe("a dev build listed under the minor it leads up to", () => {
 
 describe("pythonRelease()", () => {
   test("names the release whose Pyodide runs an older minor", () => {
-    expect(pythonRelease("1.9")).toEqual({
-      release: "v0.10.16",
-      shiny: "1.9.0",
+    expect(pythonRelease("1.8")).toEqual({
+      release: "v0.10.15",
+      shiny: "1.8.0",
       pyodide: "0.27.7",
       python: "3.12",
     });
@@ -381,10 +381,10 @@ describe("pythonRelease()", () => {
 
 describe("pythonVersionOf()", () => {
   test("an older minor runs on its release's Python", () => {
-    expect(pythonVersionOf("1.9")).toBe("3.12");
+    expect(pythonVersionOf("1.8")).toBe("3.12");
   });
 
   test("the bundled minor runs on the bundled Pyodide's Python", () => {
-    expect(pythonVersionOf("1.10")).toBe("3.14");
+    expect(pythonVersionOf("1.9")).toBe("3.14");
   });
 });
