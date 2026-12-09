@@ -135,3 +135,24 @@ def expect_terminal_to_contain(page: Page, text: str) -> None:
         lambda: text in terminal_text(page),
         f"{text!r} never appeared in the terminal:\n{terminal_text(page)}",
     )
+
+
+@pytest.mark.parametrize("engine", ["py", "r"])
+def test_example_titles_fit_on_one_line(page: Page, engine: str) -> None:
+    page.goto(f"{site_url()}/{engine}/examples/", wait_until="domcontentloaded")
+    titles = page.locator(
+        ".shinylive-example-selector .title, .shinylive-example-selector .category-title"
+    )
+    expect(titles.first).to_be_visible()
+
+    wrapped = titles.evaluate_all(
+        """els => els
+          .filter(el => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const tops = [...range.getClientRects()].map(r => Math.round(r.top));
+            return new Set(tops).size > 1;
+          })
+          .map(el => el.textContent)"""
+    )
+    assert wrapped == []
