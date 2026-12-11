@@ -139,9 +139,11 @@ and `LIBSASS_WHEEL` updated. `make clean-packages` deletes it too; `make all` do
 ## Older shiny versions: earlier shinylive releases
 
 `shiny_versions.json` has a hand-edited `python_releases` map: minor -> `{release, shiny, pyodide, python}`,
-for example `"1.8": {"release": "v0.10.15", "shiny": "1.8.0", "pyodide": "0.27.7", "python": "3.12"}`. Today 1.5
-to 1.8 come from releases v0.10.7 to v0.10.15, all on Pyodide 0.27.7 (Python 3.12). 1.9.0 is the
-bundled shiny, so v0.10.16 (1.9.0 on Python 3.12) is not listed: each minor has one entry. The `python`
+for example `"1.8": {"release": "v0.10.15", "shiny": "1.8.0", "pyodide": "0.27.7", "python": "3.12"}`. Today 1.6
+to 1.8 come from releases v0.10.13 to v0.10.15, on Pyodide 0.27.7 (Python 3.12), and 1.9 from
+v0.11.0, on Pyodide 314.0.7 (Python 3.14). Each minor has one entry, so v0.10.16 (1.9.0 on Python
+3.12) is not listed. The list keeps five minors with the bundled shiny: when a new minor is
+bundled, add the release that shipped the previous one and drop the oldest entry. The `python`
 map is these releases plus one entry for the bundled shiny (`shinyVersions.md`). `bundled_python`
 is the Python (major.minor) of the bundled Pyodide, which `update_shiny_versions.py` reads from
 `build/shinylive/pyodide/pyodide-lock.json`. The picker shows these Python versions.
@@ -158,8 +160,10 @@ is the Python (major.minor) of the bundled Pyodide, which `update_shiny_versions
   folder is saved in `downloads/shiny-releases/`, keyed by `python_releases`, and copied from there
   by later builds, so the archives are downloaded only when `python_releases` changes (CI caches
   `downloads/shiny-releases` and `downloads/pyodide-lock-*.json`).
-- It fails if the release's `pyodide-lock.json` has another Pyodide (`info.version`) or shiny than
-  the entry says.
+- It fails if the release has another Pyodide or shiny than the entry says. The Pyodide version
+  is `info.version` in the release's `pyodide-lock.json` (Pyodide 0.27), or else the `version` in
+  its `pyodide/package.json` (Pyodide 314's lock does not name it). A stock lock without
+  `info.version` must have the same `info` (ABI, platform, Python) as the release's lock.
 - It downloads stock Pyodide's lock,
   `https://cdn.jsdelivr.net/pyodide/v<pyodide>/full/pyodide-lock.json`, into
   `downloads/pyodide-lock-<pyodide>.json` (once). A package in the release's lock whose

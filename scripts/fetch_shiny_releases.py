@@ -192,13 +192,27 @@ def _download_stock_lock(pyodide_version: str) -> dict[str, Any]:
 
 def check_stock_lock(lock: dict[str, Any], pyodide_version: str) -> None:
     """Stop when a stock lock is not the one asked for, so a wrong file is
-    never saved in downloads/ (or the CI cache of it) or used from there."""
+    never saved in downloads/ (or the CI cache of it) or used from there.
+
+    Pyodide 0.27's lock names its version in `info.version`. Pyodide 314's
+    does not, so for it copy_release compares the lock's other `info` fields
+    with the release's lock instead."""
     found = lock.get("info", {}).get("version")
-    if found != pyodide_version or not lock.get("packages"):
+    if found not in (pyodide_version, None) or not lock.get("packages"):
         raise SystemExit(
             f"The stock lock for Pyodide {pyodide_version} has version {found!r}"
             f" and {len(lock.get('packages') or {})} packages"
         )
+
+
+def lock_pyodide_version(src: Path, lock: dict[str, Any]) -> str | None:
+    """The Pyodide version of a release's pyodide/ folder: `info.version` in
+    its lock (Pyodide 0.27), or else the `version` in its package.json
+    (Pyodide 314, whose lock does not name it)."""
+    found = lock.get("info", {}).get("version")
+    if found is None and (src / "package.json").is_file():
+        found = json.loads((src / "package.json").read_text()).get("version")
+    return found
 
 
 def _has_vendored_libs(wheel: Path) -> bool:
@@ -254,12 +268,21 @@ def copy_release(
 ) -> None:
     with open(src / "pyodide-lock.json") as f:
         lock = json.load(f)
-    found = (lock["info"].get("version"), lock["packages"].get("shiny", {}).get("version"))
+    found = (lock_pyodide_version(src, lock), lock["packages"].get("shiny", {}).get("version"))
     expected = (release["pyodide"], release["shiny"])
     if found != expected:
         raise SystemExit(
             f"{release['release']} ships Pyodide {found[0]} and shiny {found[1]}, but "
             f"shiny_versions.json says Pyodide {expected[0]} and shiny {expected[1]}"
+        )
+    # A stock lock without `info.version` (Pyodide 314) is matched to the
+    # release by the rest of `info`: ABI, platform, and Python.
+    stock_info = {k: v for k, v in stock.get("info", {}).items() if k != "version"}
+    release_info = {k: v for k, v in lock.get("info", {}).items() if k != "version"}
+    if stock_info != release_info:
+        raise SystemExit(
+            f"The stock lock for Pyodide {release['pyodide']} has info {stock_info}, "
+            f"but {release['release']}'s lock has {release_info}"
         )
     point_stock_packages_at_cdn(src, lock, stock, release["pyodide"])
     # A package built locally (shiny, faicons, ...) can have the same file name

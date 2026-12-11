@@ -8,7 +8,7 @@ description: How an app picks one of the available shiny versions at runtime. It
 Each Python shiny version runs on exactly one Pyodide. A build bundles one py-shiny (the
 `packages/py-shiny` submodule, py-shiny `main`) on its own Pyodide, and the site adds older
 versions by copying in the Pyodide of the shinylive releases that shipped them. Today that is the
-newest patch of 1.5 to 1.9, all on Pyodide 0.27.7. Exports and Quarto have only the bundled
+newest patch of 1.6 to 1.9: 1.6 to 1.8 on Pyodide 0.27.7, 1.9 on Pyodide 314.0.7. Exports and Quarto have only the bundled
 shiny. R gets the newest patch of each of the last five CRAN minors only when built with
 `R_SHINY_IMAGE_BASE_URL` set; otherwise R has one library image and ignores pins. An app
 chooses one by pinning shiny in its own dependency file. One engine runs per page, so the
