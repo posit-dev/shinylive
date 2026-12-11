@@ -40,7 +40,7 @@ SHARED_DOWNLOAD_DIR ?= $(SHINYLIVE_USER_CACHE)/build-downloads
 SHARED_GIT_MIRROR_DIR ?= $(SHINYLIVE_USER_CACHE)/git-mirrors
 # Days a shared download may go unused before `make ai-teardown` removes it.
 SHARED_DOWNLOAD_MAX_AGE = 90
-R_SHINY_VERSION = 1.13.0.8000
+R_SHINY_VERSION = 1.16.0.8000
 # Where the per-minor R library images are published, as
 # $(R_SHINY_IMAGE_BASE_URL)/v<exact>/library.data.gz and library.js.metadata.
 # Empty by default: the build then downloads only the single R_SHINY_VERSION
