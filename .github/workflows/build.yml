@@ -97,8 +97,12 @@ jobs:
   #
   # `make test-site` is `-m "site and not loader"`; the loader half runs in
   # test-loader.yml.
+  #
+  # A release skips these. Its tag points at a commit that already passed them
+  # on its push to `main`, and the release only uploads the bundle.
   test-site:
     name: Site tests (shard ${{ matrix.shard }}/4)
+    if: github.event_name != 'release'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -145,9 +149,28 @@ jobs:
   # Builds what gets deployed, once every test above has passed. A PR deploys
   # nothing, and the `test-site` jobs have already shown that `make all` works,
   # so PRs skip this job.
+  #
+  # A skipped `needs` job skips this one too, unless `if` uses a status check
+  # such as `!cancelled()`. So the `if` has two cases: a push needs both the
+  # unit and site tests to pass; a release needs the unit tests to pass, and
+  # its site tests are skipped.
   build:
     needs: [test-unit, test-site]
-    if: github.event_name != 'pull_request'
+    if: >-
+      ${{
+        (
+          (!cancelled())
+          && (github.event_name != 'pull_request')
+          && (needs.test-unit.result == 'success')
+          && (needs.test-site.result == 'success')
+        )
+        || (
+          (!cancelled())
+          && (github.event_name == 'release')
+          && (needs.test-unit.result == 'success')
+          && (needs.test-site.result == 'skipped')
+        )
+      }}
     runs-on: ubuntu-latest
     permissions:
       id-token: write
