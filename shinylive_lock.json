@@ -15,8 +15,8 @@
   },
   "shiny": {
     "name": "shiny",
-    "version": "1.9.0",
-    "filename": "shiny-1.9.0-py3-none-any.whl",
+    "version": "1.10.1",
+    "filename": "shiny-1.10.1-py3-none-any.whl",
     "sha256": null,
     "url": null,
     "depends": [
@@ -28,9 +28,9 @@
       {"name": "linkify-it-py", "specs": [[">=", "1.0"]]},
       {"name": "platformdirs", "specs": [[">=", "2.1.0"]]},
       {"name": "asgiref", "specs": [[">=", "3.5.2"]]},
-      {"name": "packaging", "specs": [[">=", "20.9"]]},
+      {"name": "packaging", "specs": [[">=", "21.3"]]},
       {"name": "narwhals", "specs": [[">=", "2.26.0"]]},
-      {"name": "orjson", "specs": [[">=", "3.10.7"]]},
+      {"name": "orjson", "specs": [[">=", "3.10.2"]]},
       {"name": "shinychat", "specs": [[">=", "0.1.0"]]},
       {"name": "opentelemetry-api", "specs": [[">=", "1.24.0"]]}
     ],
@@ -58,15 +58,15 @@
   },
   "shinyswatch": {
     "name": "shinyswatch",
-    "version": "0.14.0",
-    "filename": "shinyswatch-0.14.0-py3-none-any.whl",
-    "sha256": "43eb1c6ade7385daaff6aff26cf94bd658efb68238d4304f1107fc2960ffd935",
-    "url": "https://files.pythonhosted.org/packages/05/a1/ab3f544b80ed984965bc152f5016058f44f2ec110c22e0fbaf059196232a/shinyswatch-0.14.0-py3-none-any.whl",
+    "version": "0.15.0",
+    "filename": "shinyswatch-0.15.0-py3-none-any.whl",
+    "sha256": "f41157b259513edfe112048492fd1743089f26642728153ab37ec882ad28815f",
+    "url": "https://files.pythonhosted.org/packages/74/7c/0e4b37d6127ec4676985789ccc3c245bd9c58e1d173fc92a19ca47776591/shinyswatch-0.15.0-py3-none-any.whl",
     "depends": [
       {"name": "typing-extensions", "specs": [[">=", "3.10.0.0"]]},
       {"name": "packaging", "specs": [[">=", "20.9"]]},
       {"name": "htmltools", "specs": [[">=", "0.2.0"]]},
-      {"name": "shiny", "specs": [[">=", "1.9.0"]]}
+      {"name": "shiny", "specs": [[">=", "1.10.0"]]}
     ],
     "imports": [
       "shinyswatch"
