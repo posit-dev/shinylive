@@ -312,7 +312,68 @@ class RemoveUnusedStockLocksTest(unittest.TestCase):
             )
 
 
+# Pyodide 314's lock `info` has no `version`.
+PYODIDE_314_INFO = {
+    "abi_version": "2026_0",
+    "arch": "wasm32",
+    "platform": "emscripten_5_0_3",
+    "python": "3.14.2",
+}
+
+
+class Pyodide314ReleaseTest(unittest.TestCase):
+    """A release on Pyodide 314, whose lock does not name its version: the
+    version comes from the folder's package.json, and the stock lock must
+    match the release's lock `info`."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.dest = self.root / "pyodide-314.0.7"
+        self.dest.mkdir()
+        self.src = self.root / "src"
+        self.src.mkdir()
+        lock = {
+            "info": PYODIDE_314_INFO,
+            "packages": {
+                "shiny": {"name": "shiny", "version": "1.9.0", "file_name": "shiny-1.9.0-py3-none-any.whl", "sha256": "s"},
+            },
+        }
+        (self.src / "pyodide-lock.json").write_text(json.dumps(lock))
+        (self.src / "pyodide.mjs").write_text("loader")
+        (self.src / "shiny-1.9.0-py3-none-any.whl").write_bytes(b"shiny")
+        self.release = {"release": "v0.11.0", "shiny": "1.9.0", "pyodide": "314.0.7"}
+        self.stock = {"info": PYODIDE_314_INFO, "packages": {}}
+
+    def write_package_json(self, version):
+        (self.src / "package.json").write_text(json.dumps({"version": version}))
+
+    def test_reads_the_version_from_package_json(self):
+        self.write_package_json("314.0.7")
+        fsr.copy_release(self.src, self.dest, "1.9", self.release, self.stock)
+        self.assertTrue((self.dest / "pyodide-lock-shiny-1.9.json").is_file())
+
+    def test_another_package_json_version_stops_the_build(self):
+        self.write_package_json("314.0.6")
+        with self.assertRaises(SystemExit):
+            fsr.copy_release(self.src, self.dest, "1.9", self.release, self.stock)
+
+    def test_no_version_anywhere_stops_the_build(self):
+        with self.assertRaises(SystemExit):
+            fsr.copy_release(self.src, self.dest, "1.9", self.release, self.stock)
+
+    def test_a_stock_lock_for_another_pyodide_stops_the_build(self):
+        self.write_package_json("314.0.7")
+        stock = {"info": {**PYODIDE_314_INFO, "platform": "emscripten_4_0_9"}, "packages": {}}
+        with self.assertRaises(SystemExit):
+            fsr.copy_release(self.src, self.dest, "1.9", self.release, stock)
+
+
 class CheckStockLockTest(unittest.TestCase):
+    def test_accepts_a_pyodide_314_lock_without_a_version(self):
+        fsr.check_stock_lock({"info": PYODIDE_314_INFO, "packages": {"a": {}}}, "314.0.7")
+
     def test_accepts_the_right_version(self):
         fsr.check_stock_lock({"info": {"version": "0.27.7"}, "packages": {"a": {}}}, "0.27.7")
 

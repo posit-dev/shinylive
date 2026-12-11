@@ -185,18 +185,17 @@ def test_an_export_of_an_app_pinned_to_a_release_version_runs_the_bundled_one(
     expect_only_the_lock_probe_failed(errors, oldest_minor)
 
 
-# The oldest release's Pyodide folder loads stock packages from the jsDelivr
-# CDN, except wheels with a .libs/ folder, which stay local.
+# Each release Pyodide folder loads stock packages from the jsDelivr CDN,
+# except wheels with a .libs/ folder, which stay local. Each Pyodide version
+# loads them its own way, so one release per Pyodide version is tested: the
+# oldest one on it.
 RELEASES = VERSIONS.get("python_releases") or {}
 needs_a_python_release = pytest.mark.skipif(
     not RELEASES, reason="shiny_versions.json lists no earlier Python release"
 )
-OLDEST_RELEASE = (
-    RELEASES[min(RELEASES, key=lambda m: tuple(map(int, m.split("."))))]
-    if RELEASES
-    else {"shiny": "", "pyodide": ""}
-)
-OLDEST_RELEASE_PY = OLDEST_RELEASE["shiny"]
+RELEASE_PER_PYODIDE: dict[str, dict[str, str]] = {}
+for _minor in sorted(RELEASES, key=lambda m: tuple(map(int, m.split(".")))):
+    RELEASE_PER_PYODIDE.setdefault(RELEASES[_minor]["pyodide"], RELEASES[_minor])
 
 PACKAGE_APP_PY = """from shiny import App, render, ui
 {code}
@@ -214,11 +213,8 @@ app = App(app_ui, server)
 """
 
 
-CDN_PREFIX = f"https://cdn.jsdelivr.net/pyodide/v{OLDEST_RELEASE['pyodide']}/full/"
-LOCAL_PART = f"/pyodide-{OLDEST_RELEASE['pyodide']}/"
-
-
 @needs_a_python_release
+@pytest.mark.parametrize("pyodide", list(RELEASE_PER_PYODIDE))
 @pytest.mark.parametrize(
     "code, expected, wheel, on_cdn",
     [
@@ -234,14 +230,17 @@ LOCAL_PART = f"/pyodide-{OLDEST_RELEASE['pyodide']}/"
     ],
     ids=["numpy", "shapely"],
 )
-def test_the_oldest_release_loads_stock_packages(
-    page: Page, code: str, expected: str, wheel: str, on_cdn: bool
+def test_a_release_loads_stock_packages(
+    page: Page, pyodide: str, code: str, expected: str, wheel: str, on_cdn: bool
 ) -> None:
+    release = RELEASE_PER_PYODIDE[pyodide]
+    cdn_prefix = f"https://cdn.jsdelivr.net/pyodide/v{pyodide}/full/"
+    local_part = f"/pyodide-{pyodide}/"
     urls: list[str] = []
     page.on("request", lambda request: urls.append(request.url))
     files = {
         "app.py": PACKAGE_APP_PY.format(code=code),
-        "requirements.txt": f"shiny=={OLDEST_RELEASE_PY}\n",
+        "requirements.txt": f"shiny=={release['shiny']}\n",
     }
     page.goto(app_url_for_files("py", files))
     wait_for_app_rendered(page)
@@ -251,9 +250,9 @@ def test_the_oldest_release_loads_stock_packages(
     assert wheels, f"no request for a {wheel}* wheel"
     for url in wheels:
         if on_cdn:
-            assert url.startswith(CDN_PREFIX), url
+            assert url.startswith(cdn_prefix), url
         else:
-            assert LOCAL_PART in url and not url.startswith(CDN_PREFIX), url
+            assert local_part in url and not url.startswith(cdn_prefix), url
 
 
 PICKER = 'select[aria-label="Shiny version"]'
