@@ -1,12 +1,12 @@
-// Reading and resolving an app's shiny version pin. Pure functions, no I/O.
+// Reading and resolving a Python app's shiny version pin. Pure functions, no
+// I/O.
 //
-// Python apps pin in requirements.txt (`shiny[theme]==1.6.3`), R apps in
-// DESCRIPTION (`Imports: shiny (== 1.11.1)`). Matching compares major.minor
-// against the bundled versions; see resolveShinyVersion().
+// Apps pin in requirements.txt (`shiny[theme]==1.6.3`). Matching compares
+// major.minor against the bundled versions; see resolveShinyVersion(). R apps
+// have no versions to choose from: they always run the shiny in the one webR
+// image.
 
 import shinyVersionsJson from "../shiny_versions.json";
-
-export type Engine = "python" | "r";
 
 export type PinFile = { name: string; content: string | Uint8Array };
 
@@ -20,10 +20,7 @@ export type ShinySpec =
   | { kind: "unparseable"; line: string }
   | { kind: "clauses"; line: string; extras: string; clauses: Clause[] };
 
-export const PIN_FILE: Record<Engine, string> = {
-  python: "requirements.txt",
-  r: "DESCRIPTION",
-};
+export const PIN_FILE = "requirements.txt";
 
 // PEP 503 normalization, so `Shiny`, `shiny` and `SHINY` all match.
 function normalizeName(name: string): string {
@@ -74,61 +71,19 @@ export function parseRequirementsLine(rawLine: string): ShinySpec | null {
   return { kind: "clauses", line: specLine, extras, clauses };
 }
 
-// R DESCRIPTION fields are "Name: value" with continuation lines indented.
-export function dcfField(content: string, field: string): string | null {
-  const lines = content.split(/\r?\n/);
-  const start = lines.findIndex((l) => l.startsWith(field + ":"));
-  if (start === -1) return null;
-  const parts = [lines[start].slice(field.length + 1)];
-  for (let i = start + 1; i < lines.length && /^[ \t]/.test(lines[i]); i++) {
-    parts.push(lines[i]);
-  }
-  return parts.join(" ");
-}
-
-const R_ENTRY = /^([A-Za-z][A-Za-z0-9.]*)\s*(?:\((.*)\))?$/;
-
-/**
- * Parse one DESCRIPTION dependency entry, such as `shiny (== 1.11.1)`.
- * Returns null when the entry names another package.
- */
-export function parseDescriptionEntry(entry: string): ShinySpec | null {
-  const text = entry.trim();
-  if (text === "") return null;
-  const m = R_ENTRY.exec(text);
-  if (!m) return null;
-  if (m[1] !== "shiny") return null;
-  const clauses = parseClauses(m[2] ?? "");
-  if (clauses === null) return { kind: "unparseable", line: text };
-  return { kind: "clauses", line: text, extras: "", clauses };
-}
-
-function pinFileText(files: PinFile[], engine: Engine): string | null {
-  const file = files.find((f) => f.name === PIN_FILE[engine]);
+function pinFileText(files: PinFile[]): string | null {
+  const file = files.find((f) => f.name === PIN_FILE);
   if (!file || typeof file.content !== "string") return null;
   return file.content;
 }
 
 /** The shiny pin an app declares, if any. */
-export function findShinySpec(files: PinFile[], engine: Engine): ShinySpec {
-  const text = pinFileText(files, engine);
+export function findShinySpec(files: PinFile[]): ShinySpec {
+  const text = pinFileText(files);
   if (text === null) return { kind: "none" };
-
-  if (engine === "python") {
-    for (const line of text.split("\n")) {
-      const spec = parseRequirementsLine(line);
-      if (spec) return spec;
-    }
-    return { kind: "none" };
-  }
-
-  for (const field of ["Imports", "Depends"]) {
-    const value = dcfField(text, field);
-    if (value === null) continue;
-    for (const entry of value.split(",")) {
-      const spec = parseDescriptionEntry(entry);
-      if (spec) return spec;
-    }
+  for (const line of text.split("\n")) {
+    const spec = parseRequirementsLine(line);
+    if (spec) return spec;
   }
   return { kind: "none" };
 }
@@ -153,17 +108,24 @@ export type PythonRelease = {
   python: string;
 };
 
-const shinyVersionsFile = shinyVersionsJson as Record<
-  Engine,
-  AvailableVersions
-> & {
+const shinyVersionsFile = shinyVersionsJson as {
+  python: AvailableVersions;
   bundled_python: string;
   python_releases: Record<string, PythonRelease>;
 };
 
-/** The versions this build of shinylive bundles, from shiny_versions.json. */
-export function bundledShinyVersions(engine: Engine): AvailableVersions {
-  return shinyVersionsFile[engine];
+/**
+ * The R shiny version to show for what webR's packageVersion("shiny")
+ * reports. r-wasm builds shiny x.y.z as x.y.z.8000; the suffix only marks the
+ * webR build, so it is dropped.
+ */
+export function rShinyDisplayVersion(version: string): string {
+  return version.replace(/\.8000$/, "");
+}
+
+/** The Python shiny versions this build bundles, from shiny_versions.json. */
+export function bundledShinyVersions(): AvailableVersions {
+  return shinyVersionsFile.python;
 }
 
 /** The earlier release whose Pyodide runs this Python minor, or null for the
@@ -257,14 +219,13 @@ function satisfies(b: Bundled, clause: Clause): boolean {
   }
 }
 
-// x.y.z, or x.y.z.w for a CRAN patch release such as 1.8.1.1.
+// x.y.z, or x.y.z.w.
 function isFullVersion(version: string): boolean {
   return /^\d+\.\d+\.\d+(\.\d+)?$/.test(version);
 }
 
 export function resolveShinyVersion(
   files: PinFile[],
-  engine: Engine,
   available: AvailableVersions,
 ): ShinyVersionResolution {
   const bundled = sortedNewestFirst(available);
@@ -282,7 +243,7 @@ export function resolveShinyVersion(
     note,
   });
 
-  const spec = findShinySpec(files, engine);
+  const spec = findShinySpec(files);
   if (spec.kind === "none") return clean(newest, null, null);
   if (spec.kind === "unparseable") {
     return clean(

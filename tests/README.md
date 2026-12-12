@@ -28,9 +28,8 @@ quietly never run.
   missing, the warning for a pin outside the window, an export of an app pinned
   to an earlier release's version (it runs the bundled shiny with a warning), the version picker, engine restarts on re-run and their failures,
   main-thread Pyodide (`?webworker=0`), the Quarto `shiny-version` option, and
-  two apps on one page. In a build without
-  per-version R images, the R tests that need them skip, and one test checks that
-  such a build ignores an R pin.
+  two apps on one page. For R, it checks that a pinned app runs the one R shiny
+  and that the editor header shows its version as text, with no picker.
 
 Every test also fails on terminal tracebacks or warnings, Shiny output errors,
 and browser console errors, including errors emitted after an interaction. A

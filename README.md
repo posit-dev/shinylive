@@ -84,9 +84,9 @@ copy_pyright           Copy src/pyright files to build directory
 clean-packages         Remove built wheels from the packages/ directory
 clean                  Remove all build files
 distclean              Remove all build files, venv/, and downloads/
-check_shiny_bundle     Check the built locks, wheels and images against shiny_versions.json
+check_shiny_bundle     Check the built locks and wheels against shiny_versions.json
 examples-check-index   Check that every example on disk is listed in examples/index.json
-update_shiny_versions  Recompute shiny_versions.json: R from CRAN, Python from the releases and the lock
+update_shiny_versions  List the bundled py-shiny (from shinylive_lock.json) next to the releases in shiny_versions.json
 test-scripts           Run the tests for the Python build scripts in scripts/; needs no build
 type-check             Type-check everything, including the unit tests (swc does not check types)
 test-unit              Run the TypeScript unit tests (jest); needs no build and no Python
@@ -177,12 +177,12 @@ If you add a package to `shinylive_requirements.json`, or want to update package
 make update_packages_lock
 ```
 
-`shiny_versions.json` lists the shiny versions an app can pick, for each language. The build, the runtime and the version picker all read this file.
+`shiny_versions.json` lists the Python shiny versions an app can pick. The build, the runtime and the version picker all read this file.
 
-- Python: each shiny version runs on exactly one Pyodide. The build bundles one py-shiny, built from the `packages/py-shiny` submodule (usually py-shiny's `main` branch, or a release tag such as `v1.9.0` when the site should show no dev version), on the Pyodide set in the `Makefile`. A dev build is listed under the next minor version, since it is the next release in the making (`1.9.1.dev30` is listed as `1.10`). Older versions come from earlier shinylive releases, listed by hand in `python_releases` (minor version, release tag, shiny version, Pyodide version, Python version). `make shiny_releases` (part of `make all`) downloads each release's `shinylive-<version>.tar.gz` into `downloads/` and copies its Pyodide files into `build/shinylive/pyodide-<pyodide version>/`. These folders are for the site only: `make dist` leaves them out, so exports and Quarto have only the bundled shiny. When main moves past a released py-shiny, add that shinylive release to `python_releases`.
-- R: the newest patch release of each of the last five minor versions on CRAN. `make update_shiny_versions` recomputes them, and the "Update shiny versions" workflow does the same weekly and opens a pull request. Only a manual run of that workflow also pulls py-shiny's `main` and rebuilds the lock.
+Each shiny version runs on exactly one Pyodide. The build bundles one py-shiny, built from the `packages/py-shiny` submodule (usually py-shiny's `main` branch, or a release tag such as `v1.9.0` when the site should show no dev version), on the Pyodide set in the `Makefile`. A dev build is listed under the next minor version, since it is the next release in the making (`1.9.1.dev30` is listed as `1.10`). Older versions come from earlier shinylive releases, listed by hand in `python_releases` (minor version, release tag, shiny version, Pyodide version, Python version). `make shiny_releases` (part of `make all`) downloads each release's `shinylive-<version>.tar.gz` into `downloads/` and copies its Pyodide files into `build/shinylive/pyodide-<pyodide version>/`. These folders are for the site only: `make dist` leaves them out, so exports and Quarto have only the bundled shiny. When main moves past a released py-shiny, add that shinylive release to `python_releases`.
+The "Update shiny versions" workflow rebuilds the lock and the Python entries weekly and opens a pull request. Only a manual run of that workflow also pulls py-shiny's `main`.
 
-The R versions are available only in a bundle built with `R_SHINY_IMAGE_BASE_URL` set (see the `Makefile`): the build then downloads one webR library image per bundled R shiny minor version. With it empty (the default), the bundle has a single R library image, and every R app runs on it with no version picker.
+R has one shiny version: the bundle has a single webR library image, from the `r-wasm/shiny` release set by `R_SHINY_VERSION` in the `Makefile`. Every R app runs on it, and the editor shows its version instead of a picker.
 
 ## File overview
 

@@ -1,6 +1,6 @@
 ---
 title: Build Pipeline
-description: What `make all`, `make ai-setup`/`ai-teardown` and the shared download cache, `scripts/build.ts`, `make dist`, and `_shinylive` actually do, where Pyodide, webR, the Pyodide folders of earlier shinylive releases, and the per-shiny-version R library images come from, what `R_SHINY_IMAGE_BASE_URL` switches on, and how build/, site/, and _shinylive/ relate. Read before changing the Makefile or build.ts, bumping Pyodide or webR, or when a build output is missing or stale.
+description: What `make all`, `make ai-setup`/`ai-teardown` and the shared download cache, `scripts/build.ts`, `make dist`, and `_shinylive` actually do, where Pyodide, webR, the Pyodide folders of earlier shinylive releases, and the R library image come from, and how build/, site/, and _shinylive/ relate. Read before changing the Makefile or build.ts, bumping Pyodide or webR, or when a build output is missing or stale.
 ---
 
 # Build Pipeline
@@ -56,14 +56,11 @@ bottom:
    folder is `pyodide/`). `*test*.tar` and `node_modules` are left out.
 5. `build/shinylive/webr` (the phony `webr` target, so it runs every time) — copies
    `node_modules/webr/dist/` (the npm `webr` version in `package.json`), then downloads the R
-   library image: `library.data.gz` and `library.js.metadata`, the prebuilt R package library.
-   - With `R_SHINY_IMAGE_BASE_URL` empty (the default), it downloads one image from the
-     `r-wasm/shiny` release `v$(R_SHINY_VERSION)` into `webr/`.
-   - With it set, it downloads `$(R_SHINY_IMAGE_BASE_URL)/v<exact>/` into `webr/shiny-<minor>/`
-     for each R minor in `shiny_versions.json`, and copies the newest one to `webr/`.
-
-   Finally a `sed` strips `if(!hasByteServing)` from `R.js` so Emscripten downloads whole files
-   (GitHub Pages does not cache partial-content responses).
+   library image: `library.data.gz` and `library.js.metadata`, the prebuilt R package library,
+   from the `r-wasm/shiny` release `v$(R_SHINY_VERSION)` into `webr/`. It first deletes any
+   `webr/shiny-*` folders left by older builds. Finally a `sed` strips `if(!hasByteServing)` from
+   `R.js` so Emscripten downloads whole files (GitHub Pages does not cache partial-content
+   responses).
 6. `pyodide_js` — copies `pyodide.mjs` to `src/pyodide/pyodide.js`, plus `pyodide.d.ts` and
    `ffi.d.ts`. These three files are tracked in git, so a Pyodide bump shows up as a diff in
    `src/pyodide/`. `scripts/build.ts` bundles them into the app and worker.
@@ -71,7 +68,7 @@ bottom:
    wheels from `packages/` into `build/shinylive/pyodide/`. Each copy depends on the wheel in
    `packages/`, so a missing wheel is built (or, for libsass, downloaded) here.
 8. `update_packages_lock_local` — refreshes the local entries in `shinylive_lock.json`.
-9. `shiny_versions_python` — `scripts/update_shiny_versions.py --python` lists the bundled shiny
+9. `update_shiny_versions` — `scripts/update_shiny_versions.py` lists the bundled shiny
    from the lock in `shiny_versions.json` (no network). Then
    `build/shinylive/shiny_versions.json` is copied from the repo root.
 10. `retrieve_packages`, `update_pyodide_lock_json` — fetch the lock's wheels and write
@@ -83,8 +80,7 @@ bottom:
     `shinylive-<version>.tar.gz` to a temp folder, builds the folder, and saves it. See
     `pythonPackageVersions.md`.
 12. `check_shiny_bundle` — `scripts/check_shiny_bundle.py` (run as
-    `python3 -m scripts.check_shiny_bundle`, since it imports from `scripts/`) checks the locks and files (and, with
-    `R_SHINY_IMAGE_BASE_URL` set, the per-minor images) against `shiny_versions.json`, and fails
+    `python3 -m scripts.check_shiny_bundle`, since it imports from `scripts/`) checks the locks and wheels against `shiny_versions.json`, and fails
     the build on any mismatch.
 13. `create_typeshed_json` and `copy_pyright` — the editor's type checker (below).
 14. `build/export_template/index.html` and `build/export_template/edit/index.html` — copied from
@@ -96,14 +92,9 @@ bottom:
     and `shinylive/pyright/`. In `py/`, `prune_unlisted_packages` also drops the wheels and zips
     in `pyodide/` that its `pyodide-lock.json` does not list.
 
-Versions live at the top of the `Makefile`: `PYODIDE_VERSION`, `R_SHINY_VERSION` (the single R
-image used when `R_SHINY_IMAGE_BASE_URL` is empty), and `LIBSASS_WHEEL`. The webR version is the
-npm dependency. The shiny versions are in `shiny_versions.json`.
-
-`R_SHINY_IMAGE_BASE_URL` is exported to `scripts/build.ts`, which defines
-`process.env.R_SHINY_IMAGES` in the `app` context as whether the variable is non-empty. The R
-runtime is version-aware only when it is true (`shinyVersions.md`). A build without it downloads
-no `webr/shiny-<minor>/` images.
+Versions live at the top of the `Makefile`: `PYODIDE_VERSION`, `R_SHINY_VERSION` (the one R
+shiny every R app runs), and `LIBSASS_WHEEL`. The webR version is the npm dependency. The Python
+shiny versions are in `shiny_versions.json`.
 
 ## What `make all` does not do
 
@@ -128,12 +119,10 @@ no `webr/shiny-<minor>/` images.
   `shinylive_requirements.json`, with PyPI packages at the version each entry names (`latest` or
   exact). Run it after editing
   `shinylive_requirements.json`.
-- `make update_shiny_versions` — recomputes `shiny_versions.json`, including the R window from
-  CRAN. `make all` only refreshes the Python entries.
 - `make dist`, `make test-deps`, `make test-scripts`, and the other tests.
 
 `make all` does change tracked files: `shinylive_lock.json` (via `update_packages_lock_local`),
-`shiny_versions.json` (via `shiny_versions_python`), and `src/pyodide/*`.
+`shiny_versions.json` (via `update_shiny_versions`), and `src/pyodide/*`.
 
 ## `scripts/build.ts`
 
@@ -194,7 +183,7 @@ after one second if no page has connected.
 ## Directory layout
 
 - `build/` — the real output (git-ignored): `shinylive/` (bundles, `pyodide/` with the bundled
-  shiny, `pyodide-<version>/` for earlier releases, `webr/` with any `shiny-<minor>/` images,
+  shiny, `pyodide-<version>/` for earlier releases, `webr/`,
   `pyright/`, `examples.json`, `shiny_versions.json`, `shiny_version_cases.json`, CSS),
   `shinylive-sw.js`, `scripts/`, `export_template/`.
 - `site/` — tracked except the generated `*/index.html`. `site/shinylive` and

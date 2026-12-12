@@ -1,6 +1,6 @@
 ---
 title: CI and Release
-description: What each GitHub Actions workflow in .github/workflows/ runs and when, which tests gate the deploys to shinylive.io (from `deploy`) and GitHub Pages (from `main`), how update_shiny.yml moves the R versions weekly and the bundled py-shiny on a manual run, through a pull request, the cache of the earlier releases' finished Pyodide folders, and how a release is cut, its bundle uploaded, and later added to python_releases. Read before changing a workflow, debugging a red check, or making a release.
+description: What each GitHub Actions workflow in .github/workflows/ runs and when, which tests gate the deploys to shinylive.io (from `deploy`) and GitHub Pages (from `main`), how update_shiny.yml rebuilds the lock weekly and moves the bundled py-shiny on a manual run, through a pull request, the cache of the earlier releases' finished Pyodide folders, and how a release is cut, its bundle uploaded, and later added to python_releases. Read before changing a workflow, debugging a red check, or making a release.
 ---
 
 # CI and Release
@@ -57,8 +57,7 @@ engine each and run one at a time, so in one job they took about nine minutes; a
 
 **`build`** (Python 3.11) does not run on `pull_request` events: a PR deploys nothing, and the
 `test-site` jobs have already run `make all`. Otherwise it runs `make submodules` and `make all`
-(with `GOOGLE_TAG_MANAGER_ID` set). `make all` here leaves `R_SHINY_IMAGE_BASE_URL` empty, so the
-deployed R site has one shiny version. Then, depending on the ref and event:
+(with `GOOGLE_TAG_MANAGER_ID` set). Then, depending on the ref and event:
 
 - **`refs/heads/deploy` → shinylive.io.** Assumes the AWS role `ShinyliveDeploy`, gzips
   `_shinylive/r/shinylive/webr/R.wasm`, runs `aws s3 sync _shinylive s3://shinylive.io --delete`,
@@ -131,14 +130,13 @@ Runs weekly and on demand. It never pushes to `main`. Steps:
 3. `make all`. It builds the shiny wheel, refreshes the local entries of `shinylive_lock.json`,
    lists the new shiny in the `python` map of `shiny_versions.json` (a dev build under the next
    minor), and runs `check_shiny_bundle`. PyPI pins are not re-resolved.
-4. `scripts/update_shiny_versions.py` recomputes the R window from CRAN.
-5. If `shiny_versions.json`, `shinylive_lock.json`, or `packages/py-shiny` changed, commits them
+4. If `shiny_versions.json`, `shinylive_lock.json`, or `packages/py-shiny` changed, commits them
    to `update-shiny-versions` and force-pushes with a lease on the tip from step 1, so the push
    fails if someone pushed to the branch during the run. It then edits the title and body of the
    open PR from that branch, or creates one against `main`. The title is
    "build: pull the latest py-shiny" when `packages/py-shiny` moved, else
-   "build: move the bundled R shiny versions forward".
-6. While the PR from that branch is open, the run stops before step 5 rewrites the branch when the
+   "build: refresh the Python package lock".
+5. While the PR from that branch is open, the run stops before step 4 rewrites the branch when the
    branch has a commit the workflow did not make, such as a maintainer's fix or amend on the PR.
    A weekly run also stops when the open PR moves `packages/py-shiny`, since rebuilding the branch
    without the pull would drop it. It logs a warning. Once the PR is merged or closed, the next run

@@ -12,7 +12,7 @@
 	packages \
 	clean-packages clean distclean \
 	examples-check-index type-check lint format-check \
-	update_shiny_versions shiny_versions_python shiny_releases test-scripts \
+	update_shiny_versions shiny_releases test-scripts \
 	test-deps test-unit test-unit-coverage \
 	test-examples test-examples-intent test-site test-loader webr \
 	_shinylive
@@ -40,18 +40,8 @@ SHARED_DOWNLOAD_DIR ?= $(SHINYLIVE_USER_CACHE)/build-downloads
 SHARED_GIT_MIRROR_DIR ?= $(SHINYLIVE_USER_CACHE)/git-mirrors
 # Days a shared download may go unused before `make ai-teardown` removes it.
 SHARED_DOWNLOAD_MAX_AGE = 90
+# The R shiny in the bundle's one webR library image. Every R app runs it.
 R_SHINY_VERSION = 1.16.0.8000
-# Where the per-minor R library images are published, as
-# $(R_SHINY_IMAGE_BASE_URL)/v<exact>/library.data.gz and library.js.metadata.
-# Empty by default: the build then downloads only the single R_SHINY_VERSION
-# image, and the R engine is version-unaware (every R app runs on that image,
-# with no version probe, report, or picker). Set it to build one image per
-# bundled R shiny minor and enable the R version path. scripts/build.ts reads
-# it from the environment, so it is exported.
-R_SHINY_IMAGE_BASE_URL ?=
-export R_SHINY_IMAGE_BASE_URL
-R_SHINY_MINORS = $(shell python3 -c "import json; print(' '.join(json.load(open('shiny_versions.json'))['r']))")
-R_SHINY_NEWEST_MINOR = $(firstword $(R_SHINY_MINORS))
 BUILD_DIR = ./build
 PACKAGE_DIR = ./packages
 DIST_DIR = ./dist
@@ -182,7 +172,7 @@ all: node_modules \
 	pyodide_js \
 	pyodide_packages_local \
 	update_packages_lock_local \
-	shiny_versions_python \
+	update_shiny_versions \
 	$(BUILD_DIR)/shinylive/shiny_versions.json \
 	retrieve_packages \
 	update_pyodide_lock_json \
@@ -239,32 +229,16 @@ $(BUILD_DIR)/shinylive/webr: webr
 webr:
 	mkdir -p $(BUILD_DIR)/shinylive/webr
 	cp -r node_modules/webr/dist/. $(BUILD_DIR)/shinylive/webr
-	# Per-minor images from an earlier build would otherwise stay in the bundle:
-	# after a build without R_SHINY_IMAGE_BASE_URL, or for a minor that has left
-	# shiny_versions.json.
+	# Older builds could put one image per shiny minor here; drop them.
 	rm -rf $(BUILD_DIR)/shinylive/webr/shiny-*
 	# Library images are cached in downloads/ by version and never checked
 	# again. If a release's files are uploaded again under the same tag (as can
 	# happen for a dev version), delete its downloads/r-shiny-*/ folder or bump
 	# R_SHINY_VERSION to get the new files.
-ifeq ($(R_SHINY_IMAGE_BASE_URL),)
 	for f in library.data.gz library.js.metadata; do \
 	  scripts/cached_download.sh https://github.com/r-wasm/shiny/releases/download/v$(R_SHINY_VERSION)/$$f $(DOWNLOAD_DIR)/r-shiny-$(R_SHINY_VERSION)/$$f && \
 	  cp $(DOWNLOAD_DIR)/r-shiny-$(R_SHINY_VERSION)/$$f $(BUILD_DIR)/shinylive/webr/$$f || exit 1; \
 	done
-else
-	for minor in $(R_SHINY_MINORS); do \
-	  exact=$$(python3 -c "import json; print(json.load(open('shiny_versions.json'))['r']['$$minor'])"); \
-	  dir=$(BUILD_DIR)/shinylive/webr/shiny-$$minor; \
-	  mkdir -p $$dir; \
-	  for f in library.data.gz library.js.metadata; do \
-	    scripts/cached_download.sh $(R_SHINY_IMAGE_BASE_URL)/v$$exact/$$f $(DOWNLOAD_DIR)/r-shiny-image-$$exact/$$f && \
-	    cp $(DOWNLOAD_DIR)/r-shiny-image-$$exact/$$f $$dir/$$f || exit 1; \
-	  done; \
-	done
-	cp $(BUILD_DIR)/shinylive/webr/shiny-$(R_SHINY_NEWEST_MINOR)/library.data.gz $(BUILD_DIR)/shinylive/webr/library.data.gz
-	cp $(BUILD_DIR)/shinylive/webr/shiny-$(R_SHINY_NEWEST_MINOR)/library.js.metadata $(BUILD_DIR)/shinylive/webr/library.js.metadata
-endif
 # FIXME: GitHub Pages does not cache Partial Content downloads. Here, we reduce
 # the damage by forcing entire file downloads with Emscripten's lazy filesystem.
 # Potentially, we can add a switch to Emscripten to disable the mechanism.
@@ -434,21 +408,17 @@ clean:
 distclean: clean
 	rm -rf $(VENV) $(DOWNLOAD_DIR)
 
-## Check the built locks, wheels and images against shiny_versions.json
+## Check the built locks and wheels against shiny_versions.json
 check_shiny_bundle:
-	python3 -m scripts.check_shiny_bundle $(if $(R_SHINY_IMAGE_BASE_URL),--r)
+	python3 -m scripts.check_shiny_bundle
 
 ## Check that every example on disk is listed in examples/index.json
 examples-check-index:
 	node scripts/check_examples_index.mjs
 
-## Recompute shiny_versions.json: R from CRAN, Python from the releases and the lock
+## List the bundled py-shiny (from shinylive_lock.json) next to the releases in shiny_versions.json
 update_shiny_versions:
 	python3 scripts/update_shiny_versions.py
-
-# Lists the bundled py-shiny (from shinylive_lock.json) next to the releases.
-shiny_versions_python:
-	python3 scripts/update_shiny_versions.py --python
 
 # The Pyodide files of the releases in shiny_versions.json's python_releases go
 # into build/shinylive/pyodide-<version>/ (site only, not dist).

@@ -28,6 +28,42 @@ const picker: ShinyVersionPicker = {
   onSelect: () => {},
 };
 
+describe("HeaderBar shiny version label", () => {
+  test("shows the version as plain text where the picker would be", () => {
+    const html = renderToStaticMarkup(
+      <HeaderBar
+        headerBarCallbacks={{}}
+        appEngine="r"
+        shinyVersionLabel="1.16.0"
+      />,
+    );
+    expect(html).toContain(
+      '<span class="shiny-version-label">Shiny 1.16.0</span>',
+    );
+    expect(html).not.toContain("<select");
+  });
+
+  test("absent without the prop", () => {
+    const html = renderToStaticMarkup(
+      <HeaderBar headerBarCallbacks={{}} appEngine="r" />,
+    );
+    expect(html).not.toContain("shiny-version-label");
+  });
+
+  test("the picker wins when both are given", () => {
+    const html = renderToStaticMarkup(
+      <HeaderBar
+        headerBarCallbacks={{}}
+        appEngine="python"
+        shinyVersionPicker={picker}
+        shinyVersionLabel="1.16.0"
+      />,
+    );
+    expect(html).toContain('aria-label="Shiny version"');
+    expect(html).not.toContain("shiny-version-label");
+  });
+});
+
 describe("HeaderBar shiny version picker", () => {
   test("absent without the prop", () => {
     const html = renderToStaticMarkup(

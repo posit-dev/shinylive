@@ -9,7 +9,6 @@ The app shows the version the engine really loaded, so every assertion is on
 from __future__ import annotations
 
 import json
-import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
@@ -102,12 +101,6 @@ def expect_only_the_lock_probe_failed(
     errors: list[tuple[str, str]], minor: str
 ) -> None:
     expect_only_the_probe_failed(errors, f"/pyodide-lock-shiny-{minor}.json")
-
-
-def expect_only_the_image_probe_failed(
-    errors: list[tuple[str, str]], minor: str
-) -> None:
-    expect_only_the_probe_failed(errors, f"/webr/shiny-{minor}/library.data.gz")
 
 
 @pytest.mark.parametrize("minor", list(PY_MINORS))
@@ -638,8 +631,15 @@ def test_main_thread_pyodide_on_a_quarto_page_keeps_the_edit(
     expect(notice).to_have_text("")
 
 
-R_MINORS = VERSIONS["r"]
-NEWEST_R = next(iter(R_MINORS.values()))
+# The R shiny in the bundle's one webR image, without r-wasm's .8000 build
+# suffix; see R_SHINY_VERSION in the Makefile.
+R_SHINY = next(
+    line.split("=", 1)[1].strip()
+    for line in (Path(__file__).resolve().parent.parent / "Makefile")
+    .read_text()
+    .splitlines()
+    if line.startswith("R_SHINY_VERSION =")
+).removesuffix(".8000")
 
 VERSION_APP_R = """library(shiny)
 
@@ -649,83 +649,30 @@ shinyApp(ui, server)
 """
 
 
-def r_files(exact: str | None) -> dict[str, str]:
-    files = {"app.R": VERSION_APP_R}
-    if exact is not None:
-        files["DESCRIPTION"] = f"Imports: shiny (== {exact})\n"
-    return files
-
-
-def r_image_is_bundled(minor: str) -> bool:
-    """Whether the built site has a per-minor image; see R_SHINY_IMAGE_BASE_URL."""
-    request = urllib.request.Request(
-        f"{site_url()}/r/shinylive/webr/shiny-{minor}/library.data.gz", method="HEAD"
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=10) as response:
-            return response.status == 200
-    except OSError:
-        return False
-
-
-def skip_without_r_image(minor: str) -> None:
-    """Skip a test of the R version path when the build has no per-minor images.
-
-    Such a build is version-unaware for R: no probe, no report, no restart.
-    """
-    if not r_image_is_bundled(minor):
-        pytest.skip(
-            f"no webr/shiny-{minor} image in this build (R_SHINY_IMAGE_BASE_URL unset)"
-        )
-
-
-@pytest.mark.parametrize("minor", list(R_MINORS))
-def test_each_bundled_r_version_runs(page: Page, minor: str) -> None:
-    skip_without_r_image(minor)
-    exact = R_MINORS[minor]
-    page.goto(app_url_for_files("r", r_files(exact)))
-    expect_running_version(page, exact)
+def test_a_pinned_r_app_runs_the_one_r_shiny_and_ignores_the_pin(page: Page) -> None:
+    """R has one shiny: a pin to another version changes nothing, with no
+    version report and no console error (conftest fails the test on one)."""
+    files = {"app.R": VERSION_APP_R, "DESCRIPTION": "Imports: shiny (== 1.10.0)\n"}
+    page.goto(app_url_for_files("r", files))
+    wait_for_app_rendered(page)
+    running = page.frame_locator(APP_FRAME).locator("#version")
+    expect(running).to_have_text(f"{R_SHINY}.8000")
     assert "requested shiny" not in terminal_text(page)
 
 
-@pytest.mark.allow_page_errors
-def test_a_missing_r_image_falls_back_to_the_default_with_a_warning(page: Page) -> None:
-    oldest_minor, oldest_exact = list(R_MINORS.items())[-1]
-    skip_without_r_image(oldest_minor)
-    errors = collect_console_errors(page)
-    # The runtime probes the per-version image with a HEAD request; a 404 is
-    # what a build without that image looks like.
-    page.route(
-        f"**/webr/shiny-{oldest_minor}/library.data.gz",
-        lambda r: r.fulfill(status=404, body=""),
-    )
-    page.goto(app_url_for_files("r", r_files(oldest_exact)))
-    wait_for_app_rendered(page)
-    running = page.frame_locator(APP_FRAME).locator("#version").inner_text()
-    assert running != oldest_exact
-    assert f"requested shiny {oldest_exact}, running {running}" in terminal_text(page)
-    expect_only_the_image_probe_failed(errors, oldest_minor)
-
-
-def test_an_r_pin_outside_the_window_warns(page: Page) -> None:
-    oldest_minor, oldest_exact = list(R_MINORS.items())[-1]
-    skip_without_r_image(oldest_minor)
-    page.goto(app_url_for_files("r", r_files("0.1.0")))
-    expect_running_version(page, oldest_exact)
-    assert "shiny 0.1.0 is outside the bundled versions" in terminal_text(page)
-
-
-def test_a_pinned_r_app_in_a_build_without_r_images_ignores_the_pin(
+def test_the_r_editor_shows_the_r_shiny_version_where_the_picker_would_be(
     page: Page,
 ) -> None:
-    """A build without per-minor R images runs every R app on the default image,
-    with no probe, no version report, and no console error."""
-    newest_minor = next(iter(R_MINORS))
-    if r_image_is_bundled(newest_minor):
-        pytest.skip("this build has per-minor R images (R_SHINY_IMAGE_BASE_URL set)")
-    # conftest's fail_on_page_errors fails the test on any console error, which
-    # includes a 404 from an image probe.
-    page.goto(app_url_for_files("r", r_files(NEWEST_R)))
+    page.goto(app_url_for_files("r", {"app.R": VERSION_APP_R}))
     wait_for_app_rendered(page)
-    expect(page.frame_locator(APP_FRAME).locator("#version")).not_to_be_empty()
-    assert "requested shiny" not in terminal_text(page)
+    expect(page.locator(".HeaderBar .shiny-version-label")).to_have_text(
+        f"Shiny {R_SHINY}"
+    )
+    expect(page.locator(PICKER)).to_have_count(0)
+
+
+def test_the_r_app_view_has_no_version_label(page: Page) -> None:
+    # The app view never sets showVersionPicker, so it shows neither.
+    page.goto(app_url_for_files("r", {"app.R": VERSION_APP_R}, view="app"))
+    wait_for_app_rendered(page)
+    expect(page.locator(".HeaderBar .shiny-version-label")).to_have_count(0)
