@@ -64,7 +64,7 @@ own domain (see the comment above `runApp`).
 passed through to `App` without a warning.
 
 After the files are known, `runApp` applies the `shiny-version` option and resolves the app's
-shiny version (for Python, and for R only in a build with per-version R images), and passes the
+shiny version (for Python only; R apps get a fixed placeholder), and passes the
 result to `App` as the `shinyVersion` and `startupNotes` props, so the engine starts on that
 version. An error in the async body of `runApp` (such as a non-string `shiny-version`) is logged
 with `console.error` and rethrown.

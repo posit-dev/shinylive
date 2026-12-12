@@ -1,11 +1,12 @@
 name: Update shiny versions
 
-# Moves the bundled shiny forward: recomputes the R window in
-# shiny_versions.json from CRAN and opens a pull request when anything changed.
-# Only a manual run (workflow_dispatch) also pulls the py-shiny submodule to
-# py-shiny's main branch and rebuilds the lock; the weekly run leaves py-shiny
-# alone. The bundled py-shiny is the newest dev build; older Python versions
-# come from earlier shinylive releases, see python_releases.
+# Rebuilds shinylive_lock.json and the Python entries of shiny_versions.json,
+# and opens a pull request when anything changed. Only a manual run
+# (workflow_dispatch) also pulls the py-shiny submodule to py-shiny's main
+# branch; the weekly run leaves py-shiny alone. The bundled py-shiny is the
+# newest dev build; older Python versions come from earlier shinylive releases,
+# see python_releases. R has no version list: R_SHINY_VERSION in the Makefile
+# sets the one R shiny.
 #
 # Pull requests opened with the default github.token do not trigger
 # pull_request workflows. The repository secret UPDATE_SHINY_TOKEN (a
@@ -58,9 +59,6 @@ jobs:
       - name: Build shinylive
         run: make all
 
-      - name: Recompute the R versions in shiny_versions.json
-        run: python3 scripts/update_shiny_versions.py
-
       # What actions4git/setup-git did, which has no Node 24 release. The
       # check below on the branch's commits relies on this author.
       - name: Commit as github-actions[bot]
@@ -101,11 +99,11 @@ jobs:
             fi
           fi
           if git diff --quiet -- packages/py-shiny; then
-            TITLE="build: move the bundled R shiny versions forward"
-            BODY="Updates the R versions in shiny_versions.json: the newest patch of the last five shiny minors on CRAN."
+            TITLE="build: refresh the Python package lock"
+            BODY="Refreshes shinylive_lock.json and the Python entries of shiny_versions.json from the current py-shiny submodule."
           else
             TITLE="build: pull the latest py-shiny"
-            BODY="Pulls packages/py-shiny to py-shiny's main branch, and refreshes shinylive_lock.json and the bundled py-shiny in shiny_versions.json. Any newer R versions on CRAN are included too."
+            BODY="Pulls packages/py-shiny to py-shiny's main branch, and refreshes shinylive_lock.json and the bundled py-shiny in shiny_versions.json."
           fi
           git checkout -B "$BRANCH"
           git add shiny_versions.json shinylive_lock.json packages/py-shiny

@@ -1,8 +1,7 @@
 import React, { useEffect } from "react";
 import { ChannelType } from "webr";
-import { assetExists, checkEngineAssetReachable } from "../engine-load-guard";
+import { checkEngineAssetReachable } from "../engine-load-guard";
 import { loadStatusStore } from "../load-status";
-import { bundledShinyVersions, newestBundled } from "../shiny-version";
 import * as utils from "../utils";
 import type { WebRProxy } from "../webr-proxy";
 import { loadWebRProxy } from "../webr-proxy";
@@ -27,23 +26,12 @@ export type WebRProxyHandle =
       interrupt: () => void;
     };
 
-// True when the bundle was built with one R library image per bundled shiny
-// minor (scripts/build.ts sets it from R_SHINY_IMAGE_BASE_URL). When false,
-// the bundle has only the default image and R is version-unaware.
-export const R_VERSIONS_AVAILABLE = Boolean(process.env.R_SHINY_IMAGES);
-
-export function webrImageUrl(baseUrl: string, shinyMinor: string): string {
-  return `${baseUrl}shiny-${shinyMinor}/library.data.gz`;
-}
-
 export async function initWebR({
   stdout,
   stderr,
-  shinyMinor,
 }: {
   stdout?: (msg: string) => any;
   stderr?: (msg: string) => any;
-  shinyMinor: string;
 }): Promise<WebRProxyHandle> {
   // Defaults for stdout and stderr if not provided: log to console
   if (!stdout) stdout = (x: string) => console.log("webR echo:" + x);
@@ -74,23 +62,10 @@ export async function initWebR({
   try {
     status.set("engine-start");
     await webRProxy.webR.objs.globalEnv.bind(".base_url", baseUrl);
-    // A bundle built with per-version images loads the image for shinyMinor
-    // when it exists, else the default one. The default image is a copy of
-    // the newest version's image, so the newest version mounts it without a
-    // probe. A bundle built without per-version images has only the default
-    // image, so it mounts that without a probe.
+    // The bundle has one R library image, so every R app runs its shiny.
     // webR's mount() reads the .js.metadata file next to the .data.gz itself.
-    const defaultImage = `${baseUrl}library.data.gz`;
-    let imageUrl = defaultImage;
-    if (
-      R_VERSIONS_AVAILABLE &&
-      shinyMinor !== newestBundled(bundledShinyVersions("r")).minor
-    ) {
-      const versioned = webrImageUrl(baseUrl, shinyMinor);
-      if (await assetExists(versioned)) imageUrl = versioned;
-    }
     await webRProxy.runRAsync(
-      `webr::mount("/shinylive/library", "${imageUrl}")`,
+      `webr::mount("/shinylive/library", "${baseUrl}library.data.gz")`,
     );
     await webRProxy.runRAsync(load_r_pre);
     shinyVersion = await webRProxy.webR.evalRString(

@@ -188,8 +188,7 @@ traceback both in the terminal and in the Viewer error.
   `R.wasm`) and checks the HTTP status and the `\0asm` magic bytes, then cancels the body. This
   exists because `loadPyodide()` and webR's `init()` hang forever on a missing wasm. A valid but
   wrong wasm still hangs; there is no timeout. `assetExists` is a plain HEAD check, used for the
-  optional per-version lock (`pyodide-<version>/pyodide-lock-shiny-<minor>.json`) and webR image
-  files.
+  optional per-version lock (`pyodide-<version>/pyodide-lock-shiny-<minor>.json`).
 - `src/hooks/useLoadStatus.ts` — `useSyncExternalStore` wrapper.
 - `src/Components/LoadingStatus.tsx` — spinner with the stage text, shown at once (no delay). At
   `ready` the text follows the app start step (`appStage` in the store): "Starting Shiny…"

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Compute shiny_versions.json.
+"""Compute shiny_versions.json, the Python shiny versions this build offers.
 
-R: the newest patch release of each of the last WINDOW minor versions of shiny
-on CRAN.
+R has no list: every R app runs the shiny in the one webR image, set by
+R_SHINY_VERSION in the Makefile.
 
-Python: each shiny version runs on exactly one Pyodide. Older versions come
+Each shiny version runs on exactly one Pyodide. Older versions come
 from earlier shinylive releases, listed by hand in `python_releases` (minor ->
 release tag, shiny version, Pyodide version). The site build copies their
 Pyodide files in. The shiny that this build bundles (from the packages/py-shiny
@@ -17,7 +17,6 @@ release entry names its own Python.
 Usage:
   update_shiny_versions.py           # rewrite shiny_versions.json
   update_shiny_versions.py --check   # exit 1 if shiny_versions.json is stale
-  update_shiny_versions.py --python  # only refresh the Python entries; no network
 
 Deliberately stdlib-only so CI can run it from a bare checkout.
 """
@@ -25,57 +24,13 @@ Deliberately stdlib-only so CI can run it from a bare checkout.
 from __future__ import annotations
 
 import json
-import re
 import sys
-import urllib.request
 from pathlib import Path
 
-WINDOW = 5
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "shiny_versions.json"
 LOCK = ROOT / "shinylive_lock.json"
 PYODIDE_LOCK = ROOT / "build" / "shinylive" / "pyodide" / "pyodide-lock.json"
-
-# Release versions only: dev builds (1.2.0.9000) and pre-releases (1.3.0rc1)
-# are never bundled.
-PYPI_RELEASE = re.compile(r"^\d+\.\d+\.\d+$")
-# CRAN also publishes four-part patch releases (1.8.1.1). CRAN never accepts a
-# .9000 dev version, so every version in its timeline is a release.
-CRAN_RELEASE = re.compile(r"^\d+\.\d+\.\d+(\.\d+)?$")
-
-
-def _fetch_json(url: str) -> dict:
-    # crandb.r-pkg.org sits behind Cloudflare, which answers the default
-    # Python-urllib User-Agent with 403 (error 1010).
-    request = urllib.request.Request(
-        url, headers={"User-Agent": "shinylive-update-shiny-versions"}
-    )
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return json.load(response)
-
-
-def cran_versions() -> list[str]:
-    data = _fetch_json("https://crandb.r-pkg.org/shiny/all")
-    return list(data["timeline"])
-
-
-def window(
-    versions: list[str], n: int = WINDOW, release: re.Pattern[str] = PYPI_RELEASE
-) -> dict[str, str]:
-    """Map the last `n` minor versions to their newest patch, newest first.
-    Only versions that match `release` count."""
-    newest: dict[tuple[int, ...], tuple[int, ...]] = {}
-    for version in versions:
-        if not release.match(version):
-            continue
-        parts = tuple(int(x) for x in version.split("."))
-        key = parts[:2]
-        # Tuples compare element by element, so 1.8.1.1 sorts above 1.8.1.
-        if key not in newest or parts > newest[key]:
-            newest[key] = parts
-    keys = sorted(newest, reverse=True)[:n]
-    return {f"{k[0]}.{k[1]}": ".".join(str(x) for x in newest[k]) for k in keys}
-
 
 def bundled_key(version: str) -> str:
     """The minor a bundled shiny version is listed under. 1.9.0 -> 1.9; a dev
@@ -121,21 +76,18 @@ def _bundled_python(current: str | None) -> str | None:
         return python_minor(json.load(f)["info"]["python"])
 
 
-def compute(python_only: bool = False) -> dict:
+def compute() -> dict:
     current = json.loads(OUT.read_text()) if OUT.exists() else {}
     releases = current.get("python_releases", {})
     return {
         "python": python_versions(releases, _bundled_shiny()),
         "bundled_python": _bundled_python(current.get("bundled_python")),
         "python_releases": releases,
-        "r": current.get("r", {})
-        if python_only
-        else window(cran_versions(), release=CRAN_RELEASE),
     }
 
 
 def main(argv: list[str]) -> int:
-    computed = compute(python_only="--python" in argv)
+    computed = compute()
     text = json.dumps(computed, indent=2) + "\n"
     current = OUT.read_text() if OUT.exists() else ""
     if "--check" in argv:

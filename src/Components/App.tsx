@@ -11,12 +11,7 @@ import type { PyodideProxyHandle } from "../hooks/usePyodide";
 import { initPyodide, initShiny, usePyodide } from "../hooks/usePyodide";
 import { useRunOnceOnMount } from "../hooks/useRunOnceOnMount";
 import type { WebRProxyHandle } from "../hooks/useWebR";
-import {
-  R_VERSIONS_AVAILABLE,
-  initRShiny,
-  initWebR,
-  useWebR,
-} from "../hooks/useWebR";
+import { initRShiny, initWebR, useWebR } from "../hooks/useWebR";
 import { loadStatusStore } from "../load-status";
 import type { ProxyType } from "../pyodide-proxy";
 import type { ShinyVersionResolution } from "../shiny-version";
@@ -27,6 +22,7 @@ import {
   minorOf,
   newestBundled,
   pythonVersionOf,
+  rShinyDisplayVersion,
   resolveShinyVersion,
   shinyVersionMessage,
 } from "../shiny-version";
@@ -134,8 +130,9 @@ type AppOptions = {
   // the encoded version of the app?
   updateUrlHashOnRerun?: boolean;
 
-  // Show the shiny version picker in the header bar. The editor/ and examples/
-  // pages set this; a Quarto block gets it only with `#| showVersionPicker: true`.
+  // Show the shiny version picker in the header bar; an R app, which has one
+  // shiny, shows its version there instead. The editor/ and examples/ pages
+  // set this; a Quarto block gets it only with `#| showVersionPicker: true`.
   showVersionPicker?: boolean;
 
   // Pin the app to a bundled shiny minor version, as a string ("1.6"). Writes
@@ -169,25 +166,16 @@ export function engineShinyMinor(engine: AppEngine): string | null {
   return engineShinyMinors[engine];
 }
 
-// Whether apps on this engine choose their shiny version. Python always does.
-// R does only in a bundle built with per-version R images; otherwise every R
-// app runs on the single default image, with no version resolution, report,
-// picker, or engine restart.
-function engineIsVersionAware(engine: AppEngine): boolean {
-  return engine === "python" || R_VERSIONS_AVAILABLE;
-}
-
-// The resolution for an engine that is not version-aware: the newest bundled
-// version, with nothing requested.
-function unawareResolution(engine: AppEngine): ShinyVersionResolution {
-  const newest = newestBundled(bundledShinyVersions(engine));
-  return {
-    minor: newest.minor,
-    exact: newest.exact,
-    requested: null,
-    note: null,
-  };
-}
+// Only Python apps choose their shiny version. Every R app runs the shiny in
+// the bundle's one webR image, so R has no version resolution, report,
+// picker, or engine restart. Its resolution is this fixed placeholder, which
+// never differs from the R engine's, so the version notice stays empty.
+const R_RESOLUTION: ShinyVersionResolution = {
+  minor: "",
+  exact: "",
+  requested: null,
+  note: null,
+};
 
 function ensurePyodideProxyHandlePromise({
   proxyType,
@@ -270,7 +258,6 @@ function ensureWebRProxyHandlePromise({
         webRProxyHandle = await initWebR({
           stdout: terminalInterface.echo,
           stderr: terminalInterface.error,
-          shinyMinor,
         });
 
         if (shiny) {
@@ -336,14 +323,13 @@ type EngineStart = { promise: Promise<ProxyHandle>; shinyMinor: string };
 // differs from the one the app resolves to, or null when they match.
 function versionNoticeText(
   files: FileContent[],
-  engine: AppEngine,
   resolvedMinor: string,
   engineMinor: string,
 ): string | null {
   if (resolvedMinor === engineMinor) return null;
   // A shiny line with no version, or one the resolver cannot read, counts as
   // no pin: the app gets the newest bundled version.
-  const spec = findShinySpec(files, engine);
+  const spec = findShinySpec(files);
   const pinned = spec.kind === "clauses" && spec.clauses.length > 0;
   return pinned
     ? `This app requests shiny ${resolvedMinor}; this page runs ${engineMinor}.`
@@ -414,12 +400,7 @@ export function App({
   const [versionNotice, setVersionNotice] = React.useState<string | null>(() =>
     priorMinor === null
       ? null
-      : versionNoticeText(
-          startFiles,
-          appEngine,
-          shinyVersion.minor,
-          priorMinor,
-        ),
+      : versionNoticeText(startFiles, shinyVersion.minor, priorMinor),
   );
 
   React.useEffect(() => {
@@ -462,7 +443,7 @@ export function App({
   const reportedVersionFor = React.useRef<string | null>(null);
   const pendingStartupNotes = React.useRef<string[]>(startupNotes);
   React.useEffect(() => {
-    if (!engineIsVersionAware(appEngine)) return;
+    if (appEngine !== "python") return;
     if (!proxyHandle.ready) return;
     const actual = proxyHandle.shinyVersion;
     if (reportedVersionFor.current === actual) return;
@@ -587,7 +568,7 @@ export function App({
           : appCode;
       const current = viewerMethodsRef.current;
 
-      if (!engineIsVersionAware(appEngine)) {
+      if (appEngine !== "python") {
         if (current.ready) {
           if (waited) await current.stopApp();
           await current.runApp(files);
@@ -595,11 +576,7 @@ export function App({
         return;
       }
 
-      const resolved = resolveShinyVersion(
-        files,
-        appEngine,
-        bundledShinyVersions(appEngine),
-      );
+      const resolved = resolveShinyVersion(files, bundledShinyVersions());
       const forceRestart = forceRestartRef.current;
       forceRestartRef.current = false;
       const engineMinor = engineStartRef.current.shinyMinor;
@@ -614,9 +591,7 @@ export function App({
         appInstances[appEngine] > 1 ||
         (mainThreadPyodide && !restoresFilesFromHash)
       ) {
-        setVersionNotice(
-          versionNoticeText(files, appEngine, resolved.minor, engineMinor),
-        );
+        setVersionNotice(versionNoticeText(files, resolved.minor, engineMinor));
         // The engine keeps its version, but a changed pin can change what the
         // report says, so the report prints again for the new resolution.
         const reported = startupResolutionRef.current;
@@ -730,7 +705,7 @@ export function App({
       const files = editorMethods.getActiveFileContents
         ? editorMethods.getActiveFileContents()
         : currentFiles;
-      const pinned = writeShinyPin(files, appEngine, exact);
+      const pinned = writeShinyPin(files, exact);
       const engineFailed = loadStatusStore(appEngine).get().stage === "failed";
       if (engineFailed) forceRestartRef.current = true;
       // Once a viewer has started, the Editor runs the app when its files
@@ -765,19 +740,28 @@ export function App({
     ],
   );
 
+  // R apps have one shiny, so where a Python app shows the picker they show
+  // the version the engine loaded, once it has loaded.
+  const shinyVersionLabel =
+    appOptions.showVersionPicker &&
+    appEngine === "r" &&
+    proxyHandle.ready &&
+    proxyHandle.shinyVersion !== ""
+      ? rShinyDisplayVersion(proxyHandle.shinyVersion)
+      : null;
+
   const loadStatus = useLoadStatus(appEngine);
   const shinyVersionPicker: ShinyVersionPicker | null = React.useMemo(() => {
     if (!appOptions.showVersionPicker) return null;
-    if (!engineIsVersionAware(appEngine)) return null;
-    const available = bundledShinyVersions(appEngine);
+    if (appEngine !== "python") return null;
+    const available = bundledShinyVersions();
     const newest = newestBundled(available).exact;
     const options = Object.values(available)
       .sort((a, b) => compareVersions(b, a))
       .map((exact) => ({
         exact,
         latest: exact === newest,
-        python:
-          appEngine === "python" ? pythonVersionOf(minorOf(exact)) : undefined,
+        python: pythonVersionOf(minorOf(exact)),
       }));
     // Until the engine reports the version it loaded, show the bundled version
     // of the minor the engine starts on.
@@ -912,6 +896,7 @@ export function App({
           headerBarCallbacks={headerBarCallbacks}
           appEngine={appEngine}
           shinyVersionPicker={shinyVersionPicker}
+          shinyVersionLabel={shinyVersionLabel}
         ></HeaderBar>
         <ResizableGrid
           className="shinylive-container"
@@ -967,6 +952,7 @@ export function App({
           headerBarCallbacks={headerBarCallbacks}
           appEngine={appEngine}
           shinyVersionPicker={shinyVersionPicker}
+          shinyVersionLabel={shinyVersionLabel}
         ></HeaderBar>
         <ResizableGrid
           className="shinylive-container"
@@ -1290,25 +1276,20 @@ export function runApp(
       startFiles = startFiles.map(FCorFCJSONtoFC);
 
       // Which bundled shiny this app needs, decided before the engine starts.
-      // An engine that is not version-aware runs its newest bundled version.
-      let shinyVersion = unawareResolution(appEngine);
+      // R has one shiny; see R_RESOLUTION.
+      let shinyVersion = R_RESOLUTION;
       let startupNotes: string[] = [];
-      if (engineIsVersionAware(appEngine)) {
+      if (appEngine === "python") {
         // The shiny-version option writes a pin when the app has none, so it
         // runs before the resolver reads the pin.
         const applied = applyShinyVersionOption(
           startFiles,
-          appEngine,
           opts["shiny-version"],
-          bundledShinyVersions(appEngine),
+          bundledShinyVersions(),
         );
         startFiles = applied.files;
         startupNotes = applied.note ? [applied.note] : [];
-        shinyVersion = resolveShinyVersion(
-          startFiles,
-          appEngine,
-          bundledShinyVersions(appEngine),
-        );
+        shinyVersion = resolveShinyVersion(startFiles, bundledShinyVersions());
       }
 
       const { ...appOpts } = opts;

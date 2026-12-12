@@ -25,8 +25,8 @@ App modes and the URL hash are covered in `appModes.md`; how `build/` is produce
 | `export_template/index.html`, `export_template/edit/index.html` | `export_template/` | `shinylive export` |
 
 `build/shinylive/` also contains the per-version files: `pyodide-<version>/` folders with the
-Pyodide of earlier shinylive releases and their `pyodide-lock-shiny-<minor>.json` files, and, in a
-build with `R_SHINY_IMAGE_BASE_URL` set, `webr/shiny-<minor>/` (`buildPipeline.md`). `make dist`
+Pyodide of earlier shinylive releases and their `pyodide-lock-shiny-<minor>.json` files
+(`buildPipeline.md`). `make dist`
 removes the `pyodide-<version>/` folders, so the release tarball that the external packages use
 has only `pyodide/` and the bundled Python shiny. It contains `shiny_versions.json` and
 `shiny_version_cases.json` as well. The
@@ -58,18 +58,17 @@ The `worker` esbuild context in `scripts/build.ts` builds `run-python-blocks.ts`
 extra keys are passed through to `runApp` as options, so `layout`, `viewerHeight`, `editorHeight`
 and the other fields of `AppOptions` in `App.tsx` work as `#|` options without any mapping code.
 
-`#| shiny-version: "1.6"` pins the block's app to a bundled shiny minor by writing a pin into
-`requirements.txt` or `DESCRIPTION` when the app has none. The value must be quoted: unquoted YAML
+`#| shiny-version: "1.6"` pins a Python block's app to a bundled shiny minor by writing a pin
+into `requirements.txt` when the app has none. The value must be quoted: unquoted YAML
 turns `1.10` into the number 1.1, and `runApp` rejects any non-string. An existing pin wins. For
 Python, a Quarto page uses the release tarball, which has only the bundled shiny, so a pin to an
-earlier release's version runs the bundled shiny with a warning. For R,
-the option and the pin take effect only in a bundle built with `R_SHINY_IMAGE_BASE_URL`; a default
-build ignores both and runs the single R image. The rules are in `shinyVersions.md`. Quarto blocks
+earlier release's version runs the bundled shiny with a warning. R apps ignore the option and
+any pin, and run the one R shiny. The rules are in `shinyVersions.md`. Quarto blocks
 get no version picker by default, even in the `editor-terminal-viewer` layout, because
 `run-python-blocks.ts` does not set `showVersionPicker`. Extra keys are passed through to `runApp`,
 so a block with `#| showVersionPicker: true` gets one when it also uses the `editor-terminal-viewer`
-layout (`components: [editor, terminal, viewer]`) and its engine is version-aware (Python, or R in
-a build with per-version images). Other layouts have no header bar picker.
+layout (`components: [editor, terminal, viewer]`) and it is a Python block; an R block shows a
+plain `Shiny <version>` label there instead. Other layouts have no header bar picker.
 
 ## Quarto render step (`src/scripts/codeblock-to-json.ts`)
 
@@ -149,8 +148,7 @@ Quarto `shiny-version` option. If you change the template or
 - File names and locations in the table above, including `shinylive-sw.js` at the root.
 - The `runExportedApp` and `runApp` exports and their argument shapes.
 - The `app.json` shape, and the template variable names.
-- The `shiny-version` option, the `webr/shiny-<minor>/` names, and the fallback to the default
-  lock and image names.
+- The `shiny-version` option, and the fallback to the default lock.
 - The `_shinylive-mode` query parameter and the mode strings in `AppModes`.
 - The code block syntax, the CSS classes `shinylive-python` / `shinylive-r`, and
   `codeblock-to-json`'s stdin/stdout and engine argument.

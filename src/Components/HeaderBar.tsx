@@ -121,10 +121,14 @@ export default function HeaderBar({
   headerBarCallbacks = null,
   appEngine,
   shinyVersionPicker = null,
+  shinyVersionLabel = null,
 }: {
   headerBarCallbacks: HeaderBarCallbacks | null;
   appEngine: AppEngine;
   shinyVersionPicker?: ShinyVersionPicker | null;
+  // Shown in the picker's place when the app has one shiny version, as R
+  // apps do: the version the engine loaded, such as "1.16.0".
+  shinyVersionLabel?: string | null;
 }) {
   let loadButton = null;
   if (headerBarCallbacks?.loadLocalFiles) {
@@ -252,6 +256,8 @@ export default function HeaderBar({
       <div>
         {shinyVersionPicker ? (
           <VersionPicker picker={shinyVersionPicker} />
+        ) : shinyVersionLabel ? (
+          <span className="shiny-version-label">Shiny {shinyVersionLabel}</span>
         ) : null}
         {loadButton}
         {saveButton}

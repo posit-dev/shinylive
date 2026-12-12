@@ -6,14 +6,13 @@ import {
   findShinySpec,
   minorOf,
   newestBundled,
-  parseDescriptionEntry,
   parseRequirementsLine,
   pythonRelease,
   pythonVersionOf,
+  rShinyDisplayVersion,
   resolveShinyVersion,
   shinyVersionMessage,
   type AvailableVersions,
-  type Engine,
 } from "./shiny-version";
 
 describe("parseRequirementsLine()", () => {
@@ -76,17 +75,17 @@ describe("parseRequirementsLine()", () => {
   });
 });
 
-describe("findShinySpec() for Python", () => {
+describe("findShinySpec()", () => {
   const files = (content: string) => [{ name: "requirements.txt", content }];
 
   test("no requirements.txt means no pin", () => {
-    expect(findShinySpec([{ name: "app.py", content: "" }], "python")).toEqual({
+    expect(findShinySpec([{ name: "app.py", content: "" }])).toEqual({
       kind: "none",
     });
   });
 
   test("a requirements.txt without a shiny line means no pin", () => {
-    expect(findShinySpec(files("numpy\npandas>=2\n"), "python")).toEqual({
+    expect(findShinySpec(files("numpy\npandas>=2\n"))).toEqual({
       kind: "none",
     });
   });
@@ -94,7 +93,6 @@ describe("findShinySpec() for Python", () => {
   test("finds the shiny line among others, ignoring comments and blanks", () => {
     const spec = findShinySpec(
       files("# deps\nnumpy\n\nshiny==1.6.3\npandas\n"),
-      "python",
     );
     expect(spec).toMatchObject({
       kind: "clauses",
@@ -103,12 +101,12 @@ describe("findShinySpec() for Python", () => {
   });
 
   test("the first shiny line wins when there are two", () => {
-    const spec = findShinySpec(files("shiny==1.5.0\nshiny==1.7.0\n"), "python");
+    const spec = findShinySpec(files("shiny==1.5.0\nshiny==1.7.0\n"));
     expect(spec).toMatchObject({ clauses: [{ op: "==", version: "1.5.0" }] });
   });
 
   test("CRLF line endings are not part of the clause", () => {
-    const spec = findShinySpec(files("numpy\r\nshiny==1.6.3\r\n"), "python");
+    const spec = findShinySpec(files("numpy\r\nshiny==1.6.3\r\n"));
     expect(spec).toMatchObject({
       line: "shiny==1.6.3",
       clauses: [{ op: "==", version: "1.6.3" }],
@@ -117,86 +115,14 @@ describe("findShinySpec() for Python", () => {
 
   test("a binary requirements.txt is treated as no pin", () => {
     const content = new Uint8Array([0x73, 0x68, 0x69, 0x6e, 0x79]);
-    expect(
-      findShinySpec([{ name: "requirements.txt", content }], "python"),
-    ).toEqual({ kind: "none" });
-  });
-
-  test("a DESCRIPTION file is not consulted for Python", () => {
-    const spec = findShinySpec(
-      [{ name: "DESCRIPTION", content: "Imports: shiny (== 1.11.1)\n" }],
-      "python",
-    );
-    expect(spec).toEqual({ kind: "none" });
-  });
-});
-
-describe("findShinySpec() for R", () => {
-  const files = (content: string) => [{ name: "DESCRIPTION", content }];
-
-  test("no DESCRIPTION means no pin", () => {
-    expect(findShinySpec([{ name: "app.R", content: "" }], "r")).toEqual({
+    expect(findShinySpec([{ name: "requirements.txt", content }])).toEqual({
       kind: "none",
     });
-  });
-
-  test("reads an exact constraint from Imports", () => {
-    const spec = findShinySpec(
-      files("Package: app\nImports: shiny (== 1.11.1)\n"),
-      "r",
-    );
-    expect(spec).toEqual({
-      kind: "clauses",
-      line: "shiny (== 1.11.1)",
-      extras: "",
-      clauses: [{ op: "==", version: "1.11.1" }],
-    });
-  });
-
-  test("reads a range from Depends", () => {
-    const spec = findShinySpec(
-      files("Depends: R (>= 4.1), shiny (>= 1.10)\n"),
-      "r",
-    );
-    expect(spec).toMatchObject({ clauses: [{ op: ">=", version: "1.10" }] });
-  });
-
-  test("finds shiny on a continuation line, with a trailing comma and CRLF", () => {
-    const content =
-      "Package: app\r\nImports:\r\n    bslib,\r\n    shiny (== 1.12.1),\r\nSuggests: testthat\r\n";
-    const spec = findShinySpec(files(content), "r");
-    expect(spec).toMatchObject({
-      line: "shiny (== 1.12.1)",
-      clauses: [{ op: "==", version: "1.12.1" }],
-    });
-  });
-
-  test("shiny without a constraint has no clauses", () => {
-    expect(findShinySpec(files("Imports: shiny\n"), "r")).toMatchObject({
-      kind: "clauses",
-      clauses: [],
-    });
-  });
-
-  test("a package whose name starts with shiny is not shiny", () => {
-    expect(findShinySpec(files("Imports: shinyjs (>= 2.0)\n"), "r")).toEqual({
-      kind: "none",
-    });
-  });
-
-  test("a requirements.txt is not consulted for R", () => {
-    expect(
-      findShinySpec(
-        [{ name: "requirements.txt", content: "shiny==1.6.3\n" }],
-        "r",
-      ),
-    ).toEqual({ kind: "none" });
   });
 });
 
 type Case = {
   name: string;
-  engine: Engine;
   files: Record<string, string>;
   expect: {
     minor: string;
@@ -207,7 +133,7 @@ type Case = {
 };
 
 describe("resolveShinyVersion() against shiny_version_cases.json", () => {
-  const available = cases.available as Record<Engine, AvailableVersions>;
+  const available = cases.available.python as AvailableVersions;
   // TypeScript infers a separate object type for each JSON case, with the
   // file names of the other cases as optional undefined keys, so the cast
   // to Case[] goes through unknown.
@@ -218,9 +144,7 @@ describe("resolveShinyVersion() against shiny_version_cases.json", () => {
       name,
       content,
     }));
-    expect(resolveShinyVersion(files, c.engine, available[c.engine])).toEqual(
-      c.expect,
-    );
+    expect(resolveShinyVersion(files, available)).toEqual(c.expect);
   });
 });
 
@@ -260,23 +184,13 @@ describe("shinyVersionMessage()", () => {
   });
 });
 
-describe("parseDescriptionEntry()", () => {
-  test("an entry that is not a package name is not shiny", () => {
-    expect(parseDescriptionEntry("1shiny")).toBeNull();
-  });
-
-  test("a shiny entry with a constraint it cannot read is unparseable", () => {
-    expect(parseDescriptionEntry("shiny (>= soon)")).toEqual({
-      kind: "unparseable",
-      line: "shiny (>= soon)",
-    });
-  });
-});
-
 describe("bundledShinyVersions()", () => {
   test("reads shiny_versions.json", () => {
-    expect(bundledShinyVersions("python")).toEqual(shinyVersionsJson.python);
-    expect(bundledShinyVersions("r")).toEqual(shinyVersionsJson.r);
+    expect(bundledShinyVersions()).toEqual(shinyVersionsJson.python);
+  });
+
+  test("lists no R versions: R runs the shiny in its one webR image", () => {
+    expect(shinyVersionsJson).not.toHaveProperty("r");
   });
 });
 
@@ -303,7 +217,6 @@ describe("resolveShinyVersion() range operators", () => {
   const resolve = (line: string) =>
     resolveShinyVersion(
       [{ name: "requirements.txt", content: line + "\n" }],
-      "python",
       available,
     ).minor;
 
@@ -331,7 +244,6 @@ describe("a dev build listed under the minor it leads up to", () => {
   const resolve = (requirements: string) =>
     resolveShinyVersion(
       [{ name: "requirements.txt", content: requirements }],
-      "python",
       available,
     ).exact;
 
@@ -386,5 +298,17 @@ describe("pythonVersionOf()", () => {
 
   test("the bundled minor runs on the bundled Pyodide's Python", () => {
     expect(pythonVersionOf("1.9")).toBe("3.14");
+  });
+});
+
+describe("rShinyDisplayVersion()", () => {
+  test("drops the .8000 that marks an r-wasm build", () => {
+    expect(rShinyDisplayVersion("1.16.0.8000")).toBe("1.16.0");
+  });
+  test("keeps a CRAN four-part version", () => {
+    expect(rShinyDisplayVersion("1.8.1.1")).toBe("1.8.1.1");
+  });
+  test("keeps a plain version", () => {
+    expect(rShinyDisplayVersion("1.16.0")).toBe("1.16.0");
   });
 });

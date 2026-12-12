@@ -1,15 +1,13 @@
-// Writing a shiny version pin into an app's dependency file. The picker calls
+// Writing a shiny version pin into a Python app's requirements.txt. The picker calls
 // this; it only ever writes `==`.
 
 import type { FileContent } from "./Components/filecontent";
 import {
   PIN_FILE,
   findShinySpec,
-  parseDescriptionEntry,
   parseRequirementsLine,
   resolveShinyVersion,
   type AvailableVersions,
-  type Engine,
 } from "./shiny-version";
 
 function lineEnding(text: string): string {
@@ -51,76 +49,26 @@ function pinRequirements(text: string, exact: string): string {
   return lines.join(eol) + (trailing ? eol : "");
 }
 
-// R DESCRIPTION: rewrite the shiny entry inside the Imports or Depends block,
-// adding one when neither field names shiny.
-function pinDescription(text: string, exact: string): string {
-  const { lines, eol, trailing } = splitLines(text);
-  const pinned = `shiny (== ${exact})`;
-
-  for (const field of ["Imports", "Depends"]) {
-    const start = lines.findIndex((l) => l.startsWith(field + ":"));
-    if (start === -1) continue;
-    let end = start + 1;
-    while (end < lines.length && /^[ \t]/.test(lines[end])) end++;
-    for (let i = start; i < end; i++) {
-      // Entries are comma separated and may share a line, so rewrite by entry.
-      const prefix = i === start ? field + ":" : "";
-      const value = lines[i].slice(prefix.length);
-      const entries = value.split(",");
-      const hit = entries.findIndex((e) => parseDescriptionEntry(e) !== null);
-      if (hit === -1) continue;
-      const lead = /^\s*/.exec(entries[hit])![0];
-      entries[hit] = lead + pinned;
-      lines[i] = prefix + entries.join(",");
-      return lines.join(eol) + (trailing ? eol : "");
-    }
-  }
-
-  // No shiny entry. Append to Imports, creating the field if needed.
-  const start = lines.findIndex((l) => l.startsWith("Imports:"));
-  if (start === -1) {
-    lines.push("Imports:", `    ${pinned}`);
-    return lines.join(eol) + eol;
-  }
-  let end = start + 1;
-  while (end < lines.length && /^[ \t]/.test(lines[end])) end++;
-  const last = end - 1;
-  if (last === start && lines[start].trim() !== "Imports:") {
-    lines[start] = lines[start].replace(/\s*$/, "") + `, ${pinned}`;
-  } else {
-    if (
-      !lines[last].trimEnd().endsWith(",") &&
-      lines[last].trim() !== "Imports:"
-    ) {
-      lines[last] = lines[last].trimEnd() + ",";
-    }
-    lines.splice(end, 0, `    ${pinned}`);
-  }
-  return lines.join(eol) + (trailing ? eol : "");
-}
-
-const MINIMAL_DESCRIPTION = (exact: string) =>
-  `Package: app\nVersion: 0.0.1\nImports:\n    shiny (== ${exact})\n`;
-
-/** A copy of `files` with shiny pinned to `exact` in the engine's pin file. */
+/** A copy of `files` with shiny pinned to `exact` in requirements.txt. */
 export function writeShinyPin(
   files: FileContent[],
-  engine: Engine,
   exact: string,
 ): FileContent[] {
-  const name = PIN_FILE[engine];
-  const existing = files.find((f) => f.name === name);
-  const rewrite = engine === "python" ? pinRequirements : pinDescription;
-
+  const existing = files.find((f) => f.name === PIN_FILE);
   if (!existing || existing.type !== "text") {
-    const content =
-      engine === "python" ? `shiny==${exact}\n` : MINIMAL_DESCRIPTION(exact);
-    const without = files.filter((f) => f.name !== name);
-    return [...without, { name, content, type: "text" }];
+    const without = files.filter((f) => f.name !== PIN_FILE);
+    return [
+      ...without,
+      { name: PIN_FILE, content: `shiny==${exact}\n`, type: "text" },
+    ];
   }
   return files.map((f) =>
     f === existing
-      ? { name, type: "text", content: rewrite(existing.content, exact) }
+      ? {
+          name: PIN_FILE,
+          type: "text",
+          content: pinRequirements(existing.content, exact),
+        }
       : f,
   );
 }
@@ -138,7 +86,6 @@ export function writeShinyPin(
  */
 export function applyShinyVersionOption(
   files: FileContent[],
-  engine: Engine,
   value: unknown,
   available: AvailableVersions,
 ): { files: FileContent[]; note: string | null } {
@@ -150,26 +97,23 @@ export function applyShinyVersionOption(
       )}.`,
     );
   }
-  const existing = findShinySpec(files, engine);
+  const existing = findShinySpec(files);
   const unversioned =
     existing.kind === "clauses" && existing.clauses.length === 0;
   if (existing.kind !== "none" && !unversioned) {
     return {
       files,
-      note: `shiny-version "${value}" ignored: ${PIN_FILE[engine]} already pins shiny`,
+      note: `shiny-version "${value}" ignored: ${PIN_FILE} already pins shiny`,
     };
   }
   const probe: FileContent = {
-    name: PIN_FILE[engine],
+    name: PIN_FILE,
     type: "text",
-    content:
-      engine === "python"
-        ? `shiny==${value}\n`
-        : `Imports: shiny (== ${value})\n`,
+    content: `shiny==${value}\n`,
   };
-  const resolved = resolveShinyVersion([probe], engine, available);
+  const resolved = resolveShinyVersion([probe], available);
   return {
-    files: writeShinyPin(files, engine, resolved.requested ?? resolved.exact),
+    files: writeShinyPin(files, resolved.requested ?? resolved.exact),
     note: resolved.requested === null ? resolved.note : null,
   };
 }
