@@ -151,6 +151,12 @@ checks that only a person can do (step 7).
    `site_template/`. A `ShinyDeprecationWarning` on load fails the example tests
    (`_SUSPECT_PATTERNS` in `tests/shinylive_app.py`). Ignore hits under `build/`,
    `_shinylive/`, `site/`, `venv/`, and `packages/`.
+
+   Also drop test shims the bundled shiny makes obsolete. `tests/controller_shims.py` wraps
+   controllers for markup the installed py-shiny doesn't handle yet (`tests/README.md`), and
+   each shim's docstring names the py-shiny PR that replaces it. If the bundled tag contains
+   that PR (`git -C packages/py-shiny log --oneline --grep "#NNNN"`), delete the shim and switch
+   its callers to the plain `controller.*` class.
 4. **Version bump.** Set `"version"` in `package.json`, then `npm install --package-lock-only`.
    The release job fails unless the tag equals `v<package.json version>`.
 5. **Build, then check that every bundled package meets what its dependents ask for.** Run
