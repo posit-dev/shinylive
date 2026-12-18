@@ -15,8 +15,8 @@
   },
   "shiny": {
     "name": "shiny",
-    "version": "1.10.1",
-    "filename": "shiny-1.10.1-py3-none-any.whl",
+    "version": "1.11.0",
+    "filename": "shiny-1.11.0-py3-none-any.whl",
     "sha256": null,
     "url": null,
     "depends": [
@@ -40,10 +40,10 @@
   },
   "shinywidgets": {
     "name": "shinywidgets",
-    "version": "1.0.0",
-    "filename": "shinywidgets-1.0.0-py3-none-any.whl",
-    "sha256": "d57aa306bf34bd8c75584d742209f8ff1e103546ce93cd36b2c92fa010531096",
-    "url": "https://files.pythonhosted.org/packages/5c/11/57e547af3d2d19e72a409847121c21ffb4ba77f392a3c7c287165fc9313f/shinywidgets-1.0.0-py3-none-any.whl",
+    "version": "1.1.0",
+    "filename": "shinywidgets-1.1.0-py3-none-any.whl",
+    "sha256": "1932d0d3015ea6c4a72c8e52dd0f244edf19a817be7376a3fce4776202c67e55",
+    "url": "https://files.pythonhosted.org/packages/70/8f/0146289a10d09faead069527175a5dfa2f7ac1ed2714829e6e64da9080fc/shinywidgets-1.1.0-py3-none-any.whl",
     "depends": [
       {"name": "anywidget", "specs": []},
       {"name": "ipywidgets", "specs": [[">=", "8.1"]]},
@@ -311,14 +311,13 @@
   },
   "shinychat": {
     "name": "shinychat",
-    "version": "0.7.2",
-    "filename": "shinychat-0.7.2-py3-none-any.whl",
-    "sha256": "a063b4cb789019f7dd1e897cf67f351915c00e2fc34b957a3824fcaab1c702b0",
-    "url": "https://files.pythonhosted.org/packages/7d/92/8976398c152b6984723abed71e315ca1b572b791cc8f05cdf1b17157e8f0/shinychat-0.7.2-py3-none-any.whl",
+    "version": "0.8.0",
+    "filename": "shinychat-0.8.0-py3-none-any.whl",
+    "sha256": "74bd4c4d371a898c2d6b09cd8f278a86cc2fe383c73c45f32a3da7883f3b24fe",
+    "url": "https://files.pythonhosted.org/packages/cd/f7/74a9951464d93ccd683c53cbfb2baa05c49ed1a80da9e5f48cd044c3f717/shinychat-0.8.0-py3-none-any.whl",
     "depends": [
       {"name": "htmltools", "specs": [[">=", "0.7.0"]]},
-      {"name": "libsass", "specs": [[">=", "0.23.0"]]},
-      {"name": "pydantic", "specs": [[">=", "2.11"]]},
+      {"name": "pydantic", "specs": [[">=", "2.12"]]},
       {"name": "shiny", "specs": [[">=", "1.7.0"]]}
     ],
     "imports": [
