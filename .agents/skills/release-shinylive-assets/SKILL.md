@@ -90,9 +90,40 @@ curl -s https://crandb.r-pkg.org/shinylive | jq -r .Version
 
 Propose the version with the reason, and wait for the user's OK.
 
+Once the version is agreed, if it changes the assets series (a minor release), start Phase 5's
+package PRs now; they do not have to wait for the bundle.
+
+## Any time: a new R shiny image
+
+R apps run the shiny in the webR library image of an [r-wasm/shiny](https://github.com/r-wasm/shiny)
+release, chosen by `R_SHINY_VERSION` in the `Makefile` (`memory-bank/rEngine.md`). Moving it
+depends only on rstudio/shiny tagging a release, not on any Python package or on this release's
+other phases, so do it as soon as that tag exists. It must merge before Phase 1's PR only if this
+release should carry it.
+
+1. In r-wasm/shiny (needs write access there), merge the new rstudio/shiny tag into the
+   `webr-safari` branch through a PR. Keep the `Config/Needs/wasm` list in `DESCRIPTION`, and set
+   `Version` to `X.Y.Z.8000`.
+2. Move any new hard dependency that has no webR build to `Suggests` in the fork, if shiny only
+   uses it in code that can't run in webR (shiny 1.16 did this with `watcher`, used only by
+   autoreload). Check the webR repo:
+   `curl -s https://repo.r-wasm.org/bin/emscripten/contrib/4.6/PACKAGES`.
+3. Publish a release `vX.Y.Z.8000` titled `Shiny X.Y.Z.8000` from `webr-safari`. Its
+   `release-file-system-image.yml` workflow builds the image and attaches `library.data.gz` and
+   `library.js.metadata`. The build log should say `this is package 'shiny' version 'X.Y.Z.8000'`.
+4. Open a PR here that sets `R_SHINY_VERSION = X.Y.Z.8000` (that one line is the whole change).
+   On `make serve-r`, open an app in the editor and check the header shows `Shiny X.Y.Z`.
+
+rwasm always builds shiny from `r-wasm/shiny@webr-safari`, whatever branch the release comes from,
+so a test release from a fork still builds the old shiny; the image can only be tested after the
+merge. The public webR repo (repo.r-wasm.org) also builds shiny from `webr-safari`, so the merge
+reaches `webr::install("shiny")` users at its next rebuild.
+
 ## Phase 1: Prepare the release PR
 
-Branch `rc-vX.Y.Z` from `origin/main`.
+Branch `rc-vX.Y.Z` from `origin/main`. Steps 1–5 make the edits and check them in seconds or
+minutes; then open the PR as a draft (step 6) so CI runs the full browser suites while you do the
+checks that only a person can do (step 7).
 
 1. **Bundled shiny is a release, not a dev build.** `git -C packages/py-shiny describe --tags`
    must print a bare tag (`v1.9.0`), not `v1.9.0-30-g…`. If not, check out the newest py-shiny
@@ -115,10 +146,27 @@ Branch `rc-vX.Y.Z` from `origin/main`.
    `scripts/pyodide_packages.py`'s `_get_pypi_package_info(name, version)`. Pins that depend
    on a Pyodide build (libsass) are not on PyPI; see `pythonPackageVersions.md`.
 
-3. **Every bundled package meets what its dependents ask for.** A dependency that only comes
-   in through another package keeps whatever version the last full regen chose, or Pyodide's
-   own. In v0.10.16 narwhals was too old for shiny and every data frame example crashed. After
-   `make all`, run:
+3. **Examples use only APIs the bundled shiny has.** For every entry in the bundled py-shiny
+   release's "Deprecations" changelog section, grep `examples/`, `export_template/`, and
+   `site_template/`. A `ShinyDeprecationWarning` on load fails the example tests
+   (`_SUSPECT_PATTERNS` in `tests/shinylive_app.py`). Ignore hits under `build/`,
+   `_shinylive/`, `site/`, `venv/`, and `packages/`.
+
+   Also drop test shims the bundled shiny makes obsolete. `tests/controller_shims.py` wraps
+   controllers for markup the installed py-shiny doesn't handle yet (`tests/README.md`), and
+   each shim's docstring names the py-shiny PR that replaces it. If the bundled tag contains
+   that PR (`git -C packages/py-shiny log --oneline --grep "#NNNN"`), delete the shim and switch
+   its callers to the plain `controller.*` class.
+
+4. **Version bump.** Set `"version"` in `package.json`, then `npm install --package-lock-only`.
+   The release job fails unless the tag equals `v<package.json version>`.
+5. **Build, then check that every bundled package meets what its dependents ask for.** Run
+   `make all`. Check the exit code of `make` itself: in `make all 2>&1 | tail`, the status is
+   `tail`'s, so a failed build looks fine; send output to a log file instead.
+
+   A dependency that only comes in through another package keeps whatever version the last
+   full regen chose, or Pyodide's own. In v0.10.16 narwhals was too old for shiny and every data
+   frame example crashed. Run:
 
    ```bash
    venv/bin/python - <<'EOF'
@@ -140,41 +188,13 @@ Branch `rc-vX.Y.Z` from `origin/main`.
    Fix a failure by pinning the dependency from PyPI (add it to `shinylive_requirements.json`
    with a `comment` saying why). Known and accepted: `siuba needs pandas <2.1.0`.
 
-4. **Examples use only APIs the bundled shiny has.** For every entry in the bundled py-shiny
-   release's "Deprecations" changelog section, grep `examples/`, `export_template/`, and
-   `site_template/`. A `ShinyDeprecationWarning` on load fails the example tests
-   (`_SUSPECT_PATTERNS` in `tests/shinylive_app.py`). Ignore hits under `build/`,
-   `_shinylive/`, `site/`, `venv/`, and `packages/`.
-5. **Version bump.** Set `"version"` in `package.json`, then `npm install --package-lock-only`.
-   The release job fails unless the tag equals `v<package.json version>`.
-6. **Build and test.** Run the browser suites in the background; together they take over ten
-   minutes.
-
-   ```bash
-   make all
-   make test-unit-coverage test-scripts type-check examples-check-index
-   make test-deps                       # installs the shiny being released, for the controllers
-   make test-examples test-site test-loader
-   ```
-
-   Check the exit code of `make` itself. In `make all 2>&1 | tail`, the status is `tail`'s, so
-   a failed build looks fine; send output to a log file instead. The browser tests read
-   `_shinylive/`, not `build/`. `make all` rebuilds it, but after editing only an example run
-   `make _shinylive` or the tests keep using the old copy.
-
-7. **Click through the site.** `make serve` serves the Python site on port 3000 (the R site:
-   `make serve-r`). Locally the pages are `/examples/`, `/editor/`, and `/app/`; the
-   `/py/...` and `/r/...` paths exist only on the deployed site. Check a few examples, the
-   editor, the shiny version picker, and a shinywidgets example.
-8. **Try an export with the external packages,** at least for a minor release: point
-   py-shinylive at the local bundle and run `shinylive export` on a Python app with a
-   dependency that is not in stock Pyodide (such as shinywidgets), then open it. py-shinylive
-   reads `shinylive/pyodide/pyodide-lock.json` to choose which wheels to copy, so a Pyodide or
-   lock format change can break exports even when the site works. Clone py-shinylive outside
-   this repo, so its tools do not pick up this repo's config.
-9. Commit with a `release: vX.Y.Z` title, push, and open the PR against `main`. Write the body
-   in the format of the last releases (`gh api repos/posit-dev/shinylive/releases --jq '.[:3] | .[] | .body'`),
-   which the release notes reuse:
+6. **Open a draft PR now, before the local tests.** Commit with a `release: vX.Y.Z` title, push,
+   and open a draft PR against `main` (`gh pr create --draft`). CI runs the full browser suites,
+   split into shards, in about five minutes, which is faster than running them locally. Every
+   push restarts CI and cancels the run in progress, so collect fixes and push them together.
+   Write the body in the format of the last releases
+   (`gh api repos/posit-dev/shinylive/releases --jq '.[:3] | .[] | .body'`), which the release
+   notes reuse:
 
    ```markdown
    ## Shiny version
@@ -191,6 +211,40 @@ Branch `rc-vX.Y.Z` from `origin/main`.
 
    ## Test updates
    ```
+
+7. **While CI runs, do the local checks.** Start the first two in the background and do the
+   others alongside them; none of them waits on another.
+
+   - The fast checks:
+     `make test-unit-coverage test-scripts type-check examples-check-index`.
+   - The browser tests for what changed: the examples whose packages moved, then the Python
+     intent tests. CI runs everything else.
+
+     ```bash
+     make test-deps    # once; installs the shiny being released, for the controllers
+     venv/bin/pytest tests -m "examples and py" -k "altair or plotly"   # examples whose packages moved
+     make test-examples-intent EXAMPLES_ENGINE=py
+     ```
+
+     Run one browser suite at a time: each test boots its own Pyodide, and parallel runs slow
+     each other down until tests time out. The browser tests read `_shinylive/`, not `build/`.
+     `make all` rebuilds it, but after editing only an example run `make _shinylive` or the
+     tests keep using the old copy.
+
+   - **Click through the site.** `make serve` serves the Python site on port 3000 (the R site:
+     `make serve-r`). Locally the pages are `/examples/`, `/editor/`, and `/app/`; the
+     `/py/...` and `/r/...` paths exist only on the deployed site. Check a few examples, the
+     editor, the shiny version picker, and a shinywidgets example.
+   - **Try an export with the external packages,** at least for a minor release: point
+     py-shinylive at the local bundle and run `shinylive export` on a Python app with a
+     dependency that is not in stock Pyodide (such as shinywidgets), then open it. py-shinylive
+     reads `shinylive/pyodide/pyodide-lock.json` to choose which wheels to copy, so a Pyodide or
+     lock format change can break exports even when the site works. Clone py-shinylive outside
+     this repo, so its tools do not pick up this repo's config, and serve the export on a port
+     other than 3000.
+
+8. Push any fixes from step 7 in one push, update the PR body to the final set of changes, and
+   mark the PR ready (`gh pr ready`).
 
 **GATE** (merge): wait for CI to pass and for the user's yes.
 
@@ -239,10 +293,18 @@ Branch `rc-vX.Y.Z` from `origin/main`.
 
 If the release job fails: fix it, delete the release and the tag, and redo Phases 2–4.
 
-## Phase 5: Point the packages at it
+## Phase 5: Point the packages at it (new series only)
 
-- **py-shinylive** (`posit-dev/py-shinylive`): set `SHINYLIVE_ASSETS_VERSION_FALLBACK` to
-  `X.Y.Z`, and for a minor release also `SHINYLIVE_ASSETS_VERSION_DEFAULT` to `"X.Y.*"`, in
+Only a release that changes the assets series (a minor release) needs this phase. A patch release
+in the current series reaches every user of a package released with that series with no package
+change; users of an older release that pins one exact version do not get it.
+
+Open both PRs as soon as Phase 0 settles the version; the edits do not depend on the bundle.
+Their CI fails until Phase 4 uploads `shinylive-X.Y.Z.tar.gz`, so re-run it after the upload, and
+merge or release them only after that.
+
+- **py-shinylive** (`posit-dev/py-shinylive`): set `SHINYLIVE_ASSETS_VERSION_DEFAULT` to
+  `"X.Y.*"` and `SHINYLIVE_ASSETS_VERSION_FALLBACK` to `X.Y.Z` in
   `shinylive/_version/__init__.py`. Update `CHANGELOG.md`, open a release PR, and after the
   gate create a GitHub release titled **`shinylive A.B.C`**. The PyPI publish step runs only
   when the title starts with `shinylive`; a wrong title skips it while the workflow still
@@ -258,9 +320,6 @@ If the release job fails: fix it, delete the release and the tag, and redo Phase
   which leaves its run waiting for approval with zero jobs, so `gh pr checks` looks empty;
   compare `gh run list --json headSha,status,conclusion` with the PR head, and approve the
   waiting run. Merging does not reach users: R users get it at the next CRAN release. Say so.
-- For a patch release in the current series, users of a package released with that series get
-  it with no package change; users of an older release that pins one exact version do not.
-  Still move the fallback version.
 - If the release went with a py-shiny release, the `py-shiny-release` skill's later phases
   (the py-shiny docs extras and py-shiny-site's exact `shinylive==` pin) follow from here.
 
