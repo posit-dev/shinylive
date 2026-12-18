@@ -378,8 +378,8 @@ async def _install_requirements_from_dir(dir: str, run_id = None) -> None:
             pkg_reqs = dist.requires or []
 
             for extra in valid_extras:
-                # Convert requires records  : 'libsass>=0.23.0; extra == "theme"'
-                # into just the package name: 'libsass'
+                # Find the requires records of this extra, such as
+                # 'libsass>=0.23.0; extra == "theme"'
                 extra_reqs = [
                     r for r in pkg_reqs
                     if extra in {
@@ -389,10 +389,14 @@ async def _install_requirements_from_dir(dir: str, run_id = None) -> None:
                 ]
 
                 for extra_req in extra_reqs:
-                    extra_req_name = re.sub(r"([a-zA-Z0-9._,-]+)(.*)", r"\\1", extra_req).strip()
+                    # Drop the marker but keep the version limits, so a cap the
+                    # package sets on an extra's requirement still applies:
+                    # 'k3d<3.3; extra == "k3d"' -> 'k3d<3.3'
+                    extra_req_spec = str(extra_req).split(";", 1)[0].strip()
+                    extra_req_name = re.sub(r"([a-zA-Z0-9._,-]+)(.*)", r"\\1", extra_req_spec).strip()
                     if extra_req_name not in micropip.list():
-                        print(f"\\nInstalling {extra_req_name} for {pkg_name}[{extra}]...", end=" ", flush = True)
-                        await micropip.install(extra_req_name)
+                        print(f"\\nInstalling {extra_req_spec} for {pkg_name}[{extra}]...", end=" ", flush = True)
+                        await micropip.install(extra_req_spec)
                         print("done.", flush = True)
 
 
