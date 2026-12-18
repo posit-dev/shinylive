@@ -52,3 +52,42 @@ def test_an_extra_matches_in_any_spelling(page: Page, extra: str) -> None:
     # has to find and install the extra's requirements.
     out = charset_normalizer_status(page, f"beautifulsoup4\nbeautifulsoup4[{extra}]\n")
     expect(out).to_have_text("charset_normalizer installed: True")
+
+
+# An extra's requirements keep their version limits. shinywidgets caps
+# `k3d<3.3` in its `k3d` extra (posit-dev/py-shinywidgets#559), because k3d
+# 3.3.0 can't load its JavaScript in a browser. shinylive once installed an
+# extra's requirements by name alone, so it installed k3d 3.3.0 anyway. This
+# test installs k3d from PyPI, so it needs the network.
+LIMIT_APP = """
+import importlib.metadata
+
+from packaging.requirements import Requirement
+from shiny import App, ui
+
+k3d_reqs = [
+    Requirement(r)
+    for r in importlib.metadata.requires("shinywidgets") or []
+    if Requirement(r).name == "k3d"
+]
+installed = importlib.metadata.version("k3d")
+ok = all(r.specifier.contains(installed, prereleases=True) for r in k3d_reqs)
+app = App(
+    ui.page_fluid(ui.p(f"k3d {installed} within shinywidgets' limit: {ok}", id="out")),
+    None,
+)
+"""
+
+
+def test_an_extras_requirement_keeps_its_version_limit(page: Page) -> None:
+    page.goto(
+        app_url_for_files(
+            "py",
+            {"app.py": LIMIT_APP, "requirements.txt": "shinywidgets[k3d]\n"},
+            view="app",
+        )
+    )
+    wait_for_app_rendered(page)
+    expect(page.frame_locator(APP_FRAME).locator("#out")).to_contain_text(
+        "within shinywidgets' limit: True"
+    )
