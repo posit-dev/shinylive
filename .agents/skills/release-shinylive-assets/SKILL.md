@@ -157,6 +157,7 @@ checks that only a person can do (step 7).
    each shim's docstring names the py-shiny PR that replaces it. If the bundled tag contains
    that PR (`git -C packages/py-shiny log --oneline --grep "#NNNN"`), delete the shim and switch
    its callers to the plain `controller.*` class.
+
 4. **Version bump.** Set `"version"` in `package.json`, then `npm install --package-lock-only`.
    The release job fails unless the tag equals `v<package.json version>`.
 5. **Build, then check that every bundled package meets what its dependents ask for.** Run
@@ -229,6 +230,7 @@ checks that only a person can do (step 7).
      each other down until tests time out. The browser tests read `_shinylive/`, not `build/`.
      `make all` rebuilds it, but after editing only an example run `make _shinylive` or the
      tests keep using the old copy.
+
    - **Click through the site.** `make serve` serves the Python site on port 3000 (the R site:
      `make serve-r`). Locally the pages are `/examples/`, `/editor/`, and `/app/`; the
      `/py/...` and `/r/...` paths exist only on the deployed site. Check a few examples, the
