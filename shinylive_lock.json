@@ -40,10 +40,10 @@
   },
   "shinywidgets": {
     "name": "shinywidgets",
-    "version": "1.1.0",
-    "filename": "shinywidgets-1.1.0-py3-none-any.whl",
-    "sha256": "1932d0d3015ea6c4a72c8e52dd0f244edf19a817be7376a3fce4776202c67e55",
-    "url": "https://files.pythonhosted.org/packages/70/8f/0146289a10d09faead069527175a5dfa2f7ac1ed2714829e6e64da9080fc/shinywidgets-1.1.0-py3-none-any.whl",
+    "version": "1.1.0.post1.dev1",
+    "filename": "shinywidgets-1.1.0.post1.dev1-py3-none-any.whl",
+    "sha256": null,
+    "url": null,
     "depends": [
       {"name": "anywidget", "specs": []},
       {"name": "ipywidgets", "specs": [[">=", "8.1"]]},

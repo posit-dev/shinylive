@@ -63,6 +63,13 @@ _get_version = $(shell grep '^__version__ = ' $(1)/__version.py $(1)/__init__.py
 SHINY_VERSION = $(call _get_version,$(PACKAGE_DIR)/py-shiny/shiny)
 SHINY_WHEEL = shiny-$(SHINY_VERSION)-py3-none-any.whl
 
+# TODO(release): shinywidgets is built from packages/py-shinywidgets only until
+# the release with posit-dev/py-shinywidgets#562 (k3d cap lifted) is on PyPI.
+# Then remove the submodule and these rules, and pin the release in
+# shinylive_requirements.json (`"source": "pypi"`).
+SHINYWIDGETS_VERSION = $(call _get_version,$(PACKAGE_DIR)/py-shinywidgets/shinywidgets)
+SHINYWIDGETS_WHEEL = shinywidgets-$(SHINYWIDGETS_VERSION)-py3-none-any.whl
+
 # libsass is built in gadenbuie/libsass-python
 # NOTE: Update https://github.com/gadenbuie/libsass-python/blob/dev/.github/workflows/pyodide.yml
 # Pyodide, Emscripten, or Python versions change here.
@@ -117,6 +124,7 @@ submodules:
 	git submodule init
 	git submodule update --depth=20
 	cd packages/py-shiny && git fetch --tags --unshallow
+	cd packages/py-shinywidgets && git fetch --tags --unshallow
 
 ## Set up a worktree for coding agents: shared downloads, submodules, full build
 ai-setup: ai-link-downloads
@@ -158,6 +166,7 @@ ai-link-downloads:
 submodules-pull:
 	git submodule update --recursive --remote
 	cd packages/py-shiny && git fetch --tags
+	cd packages/py-shinywidgets && git fetch --tags
 submodules-pull-shiny:
 	git submodule update --remote packages/py-shiny
 	cd packages/py-shiny && git fetch --tags
@@ -255,13 +264,20 @@ pyodide_js:
 
 ## Copy local package wheels to the pyodide directory
 pyodide_packages_local: $(BUILD_DIR)/shinylive/pyodide/$(SHINY_WHEEL) \
+	$(BUILD_DIR)/shinylive/pyodide/$(SHINYWIDGETS_WHEEL) \
 	$(BUILD_DIR)/shinylive/pyodide/$(LIBSASS_WHEEL)
 
 $(BUILD_DIR)/shinylive/pyodide/$(SHINY_WHEEL): $(PACKAGE_DIR)/$(SHINY_WHEEL)
 	mkdir -p $(BUILD_DIR)/shinylive/pyodide
 	# Remove any old copies of shiny
-	rm -f $(BUILD_DIR)/shinylive/pyodide/shiny*.whl
+	rm -f $(BUILD_DIR)/shinylive/pyodide/shiny-*.whl
 	cp $(PACKAGE_DIR)/$(SHINY_WHEEL) $(BUILD_DIR)/shinylive/pyodide/$(SHINY_WHEEL)
+
+$(BUILD_DIR)/shinylive/pyodide/$(SHINYWIDGETS_WHEEL): $(PACKAGE_DIR)/$(SHINYWIDGETS_WHEEL)
+	mkdir -p $(BUILD_DIR)/shinylive/pyodide
+	# Remove any old copies of shinywidgets
+	rm -f $(BUILD_DIR)/shinylive/pyodide/shinywidgets*.whl
+	cp $(PACKAGE_DIR)/$(SHINYWIDGETS_WHEEL) $(BUILD_DIR)/shinylive/pyodide/$(SHINYWIDGETS_WHEEL)
 
 $(BUILD_DIR)/shinylive/pyodide/$(LIBSASS_WHEEL): $(PACKAGE_DIR)/$(LIBSASS_WHEEL)
 	mkdir -p $(BUILD_DIR)/shinylive/pyodide
@@ -337,17 +353,34 @@ _shinylive: $(PYBIN)
 # not sure how to set up the dependencies reliably.
 ## Build the shiny wheel from the py-shiny submodule
 packages: clean-packages \
-	package-shiny
+	package-shiny \
+	package-shinywidgets
 
 
 package-shiny: $(PACKAGE_DIR)/$(SHINY_WHEEL)
+
+package-shinywidgets: $(PACKAGE_DIR)/$(SHINYWIDGETS_WHEEL)
 
 
 
 $(PACKAGE_DIR)/$(SHINY_WHEEL): $(PYBIN) $(PACKAGE_DIR)/py-shiny
 	# Remove any old copies of the package
-	rm -f $(PACKAGE_DIR)/shiny*.whl
+	rm -f $(PACKAGE_DIR)/shiny-*.whl
 	. $(PYBIN)/activate && cd $(PACKAGE_DIR)/py-shiny && $(UV) build --wheel --out-dir .. .
+
+$(PACKAGE_DIR)/$(SHINYWIDGETS_WHEEL): $(PYBIN) $(PACKAGE_DIR)/py-shinywidgets
+	# Remove any old copies of the package
+	rm -f $(PACKAGE_DIR)/shinywidgets*.whl
+	# Drop the local version part (`+g<sha>`), as py-shiny does. The version is in
+	# the wheel's file name, Pyodide fetches the wheel with a raw `+` in the URL,
+	# and shinylive.io is served from S3, which reads a raw `+` in a path as a
+	# space, so the wheel would not be found. Computing the version first, with
+	# `&&`, stops the build if it fails instead of quietly building a wheel with
+	# the `+`.
+	$(UV_PIP_INSTALL) -r requirements-dev.txt
+	. $(PYBIN)/activate && cd $(PACKAGE_DIR)/py-shinywidgets && \
+		version="$$(python -c "from setuptools_scm import get_version; print(get_version(version_scheme='no-guess-dev', local_scheme='no-local-version', git_describe_command=\"git describe --dirty --tags --long --match 'v*'\"))")" && \
+		SETUPTOOLS_SCM_PRETEND_VERSION="$$version" $(UV) build --wheel --out-dir .. .
 
 $(PACKAGE_DIR)/$(LIBSASS_WHEEL): $(PYBIN)
 	rm -f $(PACKAGE_DIR)/libsass*.whl
@@ -356,7 +389,8 @@ $(PACKAGE_DIR)/$(LIBSASS_WHEEL): $(PYBIN)
 
 # The lock file reads the local wheels from $(PACKAGE_DIR), and expects exactly one
 # wheel per package there. Building them first clears out older copies.
-LOCAL_WHEELS = $(PACKAGE_DIR)/$(SHINY_WHEEL) $(PACKAGE_DIR)/$(LIBSASS_WHEEL)
+LOCAL_WHEELS = $(PACKAGE_DIR)/$(SHINY_WHEEL) $(PACKAGE_DIR)/$(SHINYWIDGETS_WHEEL) \
+	$(PACKAGE_DIR)/$(LIBSASS_WHEEL)
 
 ## Update the shinylive_lock.json file, based on shinylive_requirements.json
 update_packages_lock: $(PYBIN) $(BUILD_DIR)/shinylive/pyodide $(LOCAL_WHEELS)
@@ -370,7 +404,8 @@ update_packages_lock_local: $(PYBIN) $(BUILD_DIR)/shinylive/pyodide $(LOCAL_WHEE
 
 ## Download packages in shinylive_lock.json from PyPI
 retrieve_packages: $(PYBIN) $(BUILD_DIR)/shinylive/pyodide \
-		$(BUILD_DIR)/shinylive/pyodide/$(SHINY_WHEEL)
+		$(BUILD_DIR)/shinylive/pyodide/$(SHINY_WHEEL) \
+		$(BUILD_DIR)/shinylive/pyodide/$(SHINYWIDGETS_WHEEL)
 	$(UV_PIP_INSTALL) -r requirements-dev.txt
 	mkdir -p $(BUILD_DIR)/shinylive/pyodide
 	. $(PYBIN)/activate && scripts/pyodide_packages.py retrieve_packages

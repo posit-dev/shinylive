@@ -4,3 +4,6 @@
 [submodule "typeshed"]
 	path = typeshed
 	url = https://github.com/python/typeshed.git
+[submodule "packages/py-shinywidgets"]
+	path = packages/py-shinywidgets
+	url = https://github.com/posit-dev/py-shinywidgets.git
