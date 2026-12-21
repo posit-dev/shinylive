@@ -1,7 +1,12 @@
 [
   { "name": "htmltools", "source": "pypi", "version": "0.7.0" },
   { "name": "shiny", "source": "local", "version": "latest" },
-  { "name": "shinywidgets", "source": "pypi", "version": "1.1.0" },
+  {
+    "name": "shinywidgets",
+    "source": "local",
+    "version": "latest",
+    "comment": "TODO(release): built from packages/py-shinywidgets until the release with posit-dev/py-shinywidgets#562 is on PyPI; then pin it as a pypi source."
+  },
   { "name": "shinyswatch", "source": "pypi", "version": "latest" },
   { "name": "faicons", "source": "pypi", "version": "0.2.2" },
   {

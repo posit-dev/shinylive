@@ -391,7 +391,7 @@ async def _install_requirements_from_dir(dir: str, run_id = None) -> None:
                 for extra_req in extra_reqs:
                     # Drop the marker but keep the version limits, so a cap the
                     # package sets on an extra's requirement still applies:
-                    # 'k3d<3.3; extra == "k3d"' -> 'k3d<3.3'
+                    # 'plotly>=5.12.0,<7; extra == "leafmap"' -> 'plotly>=5.12.0,<7'
                     extra_req_spec = str(extra_req).split(";", 1)[0].strip()
                     extra_req_name = re.sub(r"([a-zA-Z0-9._,-]+)(.*)", r"\\1", extra_req_spec).strip()
                     if extra_req_name not in micropip.list():

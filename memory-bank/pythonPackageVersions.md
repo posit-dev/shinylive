@@ -18,7 +18,13 @@ and `make all`, and drop that minor from `python_releases` (see "Adding a releas
 on `v1.9.0`, so the site shows no dev version. A manual `update_shiny.yml` run moves it back to
 `main`.
 
-Every other package, htmltools, shinywidgets and faicons included, is a PyPI release pinned to an
+For now, shinywidgets is also built from a submodule, `packages/py-shinywidgets`
+(`make package-shinywidgets`, `"source": "local"`), so the site gets posit-dev/py-shinywidgets#562,
+which lifts the `k3d<3.3` cap, before it is released. TODO(release): once that release is on PyPI,
+remove the submodule and its `SHINYWIDGETS_*` Makefile rules, and pin the release as a `pypi`
+source again.
+
+Every other package, htmltools and faicons included, is a PyPI release pinned to an
 exact version in `shinylive_requirements.json`, with its sha256 in `shinylive_lock.json`. Prefer
 PyPI releases: build a package from a submodule only while you need unreleased code, for example
 to debug or test a fix before its release, and move it back to a PyPI pin once that is released.
